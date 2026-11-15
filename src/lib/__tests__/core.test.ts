@@ -87,9 +87,18 @@ describe("normaliseUsername", () => {
 })
 
 describe("demo fixture", () => {
+  test("rolls with the date, and a given day always has the same count", () => {
+    const sat = demoYear(new Date("2026-11-14T09:00:00Z"))
+    const sun = demoYear(new Date("2026-11-15T23:00:00Z"))
+    expect(sun.weeks.at(-1)!.days.at(-1)!.date).toBe("2026-11-15")
+    const countOn = (year: typeof sat, date: string) =>
+      year.weeks.flatMap((w) => w.days).find((d) => d.date === date)?.count
+    for (const date of ["2026-06-03", "2026-10-21", "2026-11-14"]) expect(countOn(sun, date)).toBe(countOn(sat, date))
+  })
+
   test("is deterministic and shaped like GitHub's calendar", () => {
-    const a = demoYear()
-    const b = demoYear()
+    const a = demoYear(new Date("2026-11-14T09:00:00Z"))
+    const b = demoYear(new Date("2026-11-14T21:00:00Z"))
     expect(a).toEqual(b)
     expect(a.weeks.length).toBe(53)
     expect(a.weeks.at(-1)!.days.at(-1)!.date).toBe("2026-11-14")

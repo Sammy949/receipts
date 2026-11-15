@@ -13,22 +13,23 @@ function seeded(seed: number) {
 }
 
 const DAY = 86_400_000
-const FIXTURE_END = Date.UTC(2026, 10, 14) // Sat Nov 14 2026
 
 /**
  * A plausible year for the `demo` user: quiet stretches, busy runs, weekends lighter.
  * Used for the landing page example and for working offline without a GitHub token.
+ * It rolls with the date like a real calendar; each day's count depends only on that
+ * day, so a given date always looks the same.
  */
-export function demoYear(): ContributionYear {
-  const random = seeded(2002)
-  const end = new Date(FIXTURE_END)
+export function demoYear(today: Date = new Date()): ContributionYear {
+  const end = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
   // GitHub's calendar starts on the Sunday 52 weeks before the current week's Sunday.
-  const start = FIXTURE_END - (end.getUTCDay() + 52 * 7) * DAY
+  const start = end - (new Date(end).getUTCDay() + 52 * 7) * DAY
 
   const weeks: ContributionWeek[] = []
   let total = 0
-  for (let time = start; time <= FIXTURE_END; time += DAY) {
+  for (let time = start; time <= end; time += DAY) {
     const date = new Date(time)
+    const random = seeded(time / DAY)
     const weekday = date.getUTCDay()
     if (weekday === 0 || weeks.length === 0) weeks.push({ days: [] })
 
@@ -43,7 +44,7 @@ export function demoYear(): ContributionYear {
   }
 
   return {
-    profile: { login: "demo", name: "Ada Okafor", avatarUrl: null },
+    profile: { login: "demo", name: "Alex Morgan", avatarUrl: null },
     total,
     weeks,
   }
