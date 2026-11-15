@@ -32,7 +32,9 @@ export function UsernameForm({ defaultValue = "", autoFocus, submitLabel = "Make
   }
 
   return (
-    <form onSubmit={submit} noValidate className="w-full max-w-xl">
+    // The action is a fallback for a submit before React hydrates, which would
+    // otherwise do a native GET to "/?username=..." and stay on the page.
+    <form onSubmit={submit} action="/api/username" method="get" noValidate className="w-full max-w-xl">
       <label htmlFor={inputId} className="sr-only">
         GitHub username
       </label>

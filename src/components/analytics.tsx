@@ -12,5 +12,7 @@ export function Analytics() {
 
   if (!src || !websiteId) return null
 
-  return <script id="umami-script" src={src} data-website-id={websiteId} defer />
+  // Async, not defer: this host's TTFB has been over a second, and a deferred
+  // third-party script holds DOMContentLoaded (and hydration) until it lands.
+  return <script id="umami-script" src={src} data-website-id={websiteId} async />
 }
