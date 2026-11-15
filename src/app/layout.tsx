@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
+import { Analytics } from "@/components/analytics"
 import { SiteFooter } from "@/components/site-footer"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SiteFooter />
         </TooltipProvider>
         <Toaster position="bottom-center" theme="dark" />
+        <Analytics />
       </body>
     </html>
   )
