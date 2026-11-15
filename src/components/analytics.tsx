@@ -12,5 +12,5 @@ export function Analytics() {
 
   if (!src || !websiteId) return null
 
-  return <script id="umami" src={src} data-website-id={websiteId} defer />
+  return <script id="umami-script" src={src} data-website-id={websiteId} defer />
 }

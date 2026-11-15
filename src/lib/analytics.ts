@@ -16,12 +16,12 @@ let pending: Array<{ event: string; data?: AnalyticsData }> = []
 export function track(event: string, data?: AnalyticsData) {
   if (typeof window === "undefined") return
 
-  if (window.umami) {
+  if (typeof window.umami?.track === "function") {
     window.umami.track(event, data)
     return
   }
 
-  const script = document.getElementById("umami")
+  const script = document.getElementById("umami-script")
   if (!script) return
 
   pending.push({ event, data })
@@ -29,7 +29,7 @@ export function track(event: string, data?: AnalyticsData) {
 }
 
 export function flush() {
-  if (typeof window === "undefined" || !window.umami) return
+  if (typeof window === "undefined" || typeof window.umami?.track !== "function") return
   const events = pending
   pending = []
   for (const { event, data } of events) window.umami.track(event, data)

@@ -25,7 +25,7 @@ function installWindow(withUmami: boolean) {
 function installDocument(element: unknown) {
   Object.defineProperty(globalThis, "document", {
     configurable: true,
-    value: { getElementById: (id: string) => (id === "umami" ? element : null) },
+    value: { getElementById: (id: string) => (id === "umami-script" ? element : null) },
   })
 }
 
@@ -58,6 +58,17 @@ describe("analytics events", () => {
     track("card-download", { demo: true })
 
     expect(calls).toEqual([["card-download", { demo: true }]])
+  })
+
+  test("ignores a same-named DOM element before the script loads", () => {
+    installDocument(scriptElement)
+    Object.defineProperty(globalThis, "window", { configurable: true, value: { umami: scriptElement } })
+
+    expect(() => track("card-view", { demo: true })).not.toThrow()
+
+    installWindow(true)
+    for (const listener of loadListeners) listener()
+    expect(calls).toEqual([["card-view", { demo: true }]])
   })
 
   test("ignores events when analytics is not configured", () => {
