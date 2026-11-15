@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { track } from "@/lib/analytics"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
 import { cn } from "@/lib/utils"
@@ -44,6 +45,11 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
     if (image?.complete && image.naturalWidth > 0) setLoadedSrc(image.getAttribute("src"))
   }, [])
 
+  // One event per card opened, not one per colour or background change.
+  useEffect(() => {
+    track("card-view", { demo: isDemo })
+  }, [isDemo])
+
   // The native colour input fires on every drag step; wait for the hand to settle.
   const customTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   function setCustomAccent(hex: string) {
@@ -58,6 +64,7 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
     const text = kind === "link" ? `${window.location.origin}/${login}${query}` : caption
     try {
       await navigator.clipboard.writeText(text)
+      track("card-copy", { target: kind, demo: isDemo })
       setCopied(kind)
       toast.success(kind === "link" ? "Link copied" : "Caption copied")
       setTimeout(() => setCopied((current) => (current === kind ? null : current)), 1600)
@@ -167,7 +174,11 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
             Copy link
           </Button>
           <Button asChild className="h-10 px-4 text-[15px]">
-            <a href={downloadHref} download={`receipts-${login}.png`}>
+            <a
+              href={downloadHref}
+              download={`receipts-${login}.png`}
+              onClick={() => track("card-download", { demo: isDemo })}
+            >
               <Download />
               Download PNG
             </a>

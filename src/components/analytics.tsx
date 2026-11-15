@@ -1,8 +1,7 @@
-import Script from "next/script"
-
 /**
- * Umami page views. Both values are server-only environment variables, so the
- * instance and website id stay out of the repository and the JS bundle.
+ * Umami page views and custom events. Both values are server-only environment
+ * variables, so the instance and website id stay out of the repository and the
+ * JS bundle.
  *
  * Nothing renders when either value is missing, which keeps local dev and
  * preview deployments silent. Set them on the production environment only.
@@ -13,5 +12,5 @@ export function Analytics() {
 
   if (!src || !websiteId) return null
 
-  return <Script id="umami" src={src} data-website-id={websiteId} strategy="afterInteractive" />
+  return <script id="umami" src={src} data-website-id={websiteId} defer />
 }
