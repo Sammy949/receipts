@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Receipts
 
-## Getting Started
+Your GitHub year on one clean card, in words people who don't code understand.
 
-First, run the development server:
+Type a username, get a 16:9 image of the last twelve months of contributions:
+the familiar grid of days, the total, and a few plain-language stats. Pick any
+accent colour and a dark or light background, then download the PNG or share
+the link (it unfurls as the card).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Run it
+
+```sh
+bun install
+cp .env.example .env.local   # add a GITHUB_TOKEN to look up real users
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without a token the app still works: `/demo` renders a built-in sample year,
+and real usernames show a clear "can't reach GitHub yet" message instead of
+fake data.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it fits together
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `src/lib/contributions` fetches the public contribution calendar over
+  GitHub's GraphQL API (cached for hours with `use cache`) and computes the
+  stats. Lookups return typed errors instead of throwing.
+- `src/lib/card` holds the card itself, written for `next/og`. One renderer
+  serves the preview, the download and the Open Graph image:
+  `/api/card/[username]?accent=e0623a&theme=light`, with `&download=1` for a
+  2x attachment.
+- `src/app/[username]` is the studio: preview, colour, background, download,
+  copy link and a suggested caption.
+- `assets/fonts` are Geist TTFs for the card renderer, with OpenType layout
+  features stripped. See `assets/fonts/README.md` for why.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+| --- | --- |
+| `bun run dev` | Start the dev server |
+| `bun test` | Unit tests for stats, palette, usernames and the demo year |
+| `bun run typecheck` | TypeScript, no emit |
+| `bun run lint` | ESLint |
+| `bun run build` | Production build |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Roadmap
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Lines of code, counted honestly (lockfiles, generated files and data removed),
+through a read-only GitHub App and an optional local command for private and
+client repos that sends only daily totals.
