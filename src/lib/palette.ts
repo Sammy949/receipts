@@ -39,12 +39,43 @@ export function mix(from: string, to: string, amount: number): string {
   return toHex([0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * amount) as [number, number, number])
 }
 
+/** WCAG relative luminance of a #rrggbb colour. */
+export function luminance(hex: string): number {
+  const [r, g, b] = toRgb(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** WCAG contrast ratio between two colours, 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/**
+ * Nudges `color` toward white (on dark surfaces) or black (on light ones) until it
+ * reaches `target` contrast against `surface`. Keeps the hue recognisable while making
+ * sure text in the user's chosen colour is still readable.
+ */
+export function readableOn(color: string, surface: string, target = 4.5): string {
+  const toward = luminance(surface) < 0.5 ? "#ffffff" : "#000000"
+  for (let step = 0; step <= 20; step++) {
+    const candidate = mix(color, toward, step / 20)
+    if (contrast(candidate, surface) >= target) return candidate
+  }
+  return toward
+}
+
 export type Palette = {
   bg: string
   fg: string
   muted: string
   /** Five cell colours, level 0 (no activity) to level 4. */
   levels: [string, string, string, string, string]
+  /** Handle pill: a tint of the accent with accent-coloured text at AA contrast. */
+  pill: { bg: string; text: string }
 }
 
 /**
@@ -55,10 +86,12 @@ export type Palette = {
 export function buildPalette(accent: string, theme: Theme): Palette {
   const n = NEUTRALS[theme]
   const peak = theme === "dark" ? mix(accent, "#ffffff", 0.12) : mix(accent, "#000000", 0.28)
+  const pillBg = mix(n.bg, accent, theme === "dark" ? 0.16 : 0.12)
   return {
     bg: n.bg,
     fg: n.fg,
     muted: n.muted,
     levels: [n.empty, mix(n.bg, accent, 0.3), mix(n.bg, accent, 0.55), mix(n.bg, accent, 0.82), peak],
+    pill: { bg: pillBg, text: readableOn(accent, pillBg) },
   }
 }

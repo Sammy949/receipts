@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { demoYear } from "../contributions/fixture"
 import { computeStats, levelFor, levelThresholds, monthLabels } from "../contributions/stats"
 import type { ContributionWeek } from "../contributions/types"
-import { buildPalette, mix, parseHex } from "../palette"
+import { ACCENT_PRESETS, buildPalette, contrast, mix, parseHex, readableOn } from "../palette"
 import { normaliseUsername } from "../username"
 
 const week = (counts: number[], startDay = 1): ContributionWeek => ({
@@ -57,6 +57,22 @@ describe("palette", () => {
     expect(mix("#000000", "#ffffff", 0)).toBe("#000000")
     expect(mix("#000000", "#ffffff", 1)).toBe("#ffffff")
     expect(mix("#000000", "#ffffff", 0.5)).toBe("#808080")
+  })
+
+  test("handle pill text clears WCAG AA for every preset and some awkward picks", () => {
+    const accents = [...ACCENT_PRESETS.map((p) => p.hex), "#ffff00", "#000080", "#777777", "#ffffff", "#000000"]
+    for (const theme of ["dark", "light"] as const) {
+      for (const accent of accents) {
+        const { pill } = buildPalette(accent, theme)
+        expect(contrast(pill.text, pill.bg)).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  test("contrast matches known WCAG values", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5)
+    expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2)
+    expect(contrast(readableOn("#ffffff", "#ffffff"), "#ffffff")).toBeGreaterThanOrEqual(4.5)
   })
 
   test("ramp gets stronger at every level in both themes", () => {

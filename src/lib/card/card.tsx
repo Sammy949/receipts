@@ -77,9 +77,24 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
               alt=""
             />
           ) : null}
-          <div style={{ display: "flex", alignItems: "baseline", gap: u(14) }}>
+          <div style={{ display: "flex", alignItems: "center", gap: u(14) }}>
             <span style={{ fontSize: u(24), fontWeight: 500, letterSpacing: u(-0.2) }}>{displayName}</span>
-            <span style={{ ...mono, fontSize: u(18), color: palette.muted }}>@{year.profile.login}</span>
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                height: u(32),
+                // 2px of bottom padding lifts the mono glyphs to the optical centre.
+                padding: `0 ${u(13)}px ${u(2)}px`,
+                borderRadius: u(16),
+                background: palette.pill.bg,
+                color: palette.pill.text,
+                ...mono,
+                fontSize: u(17),
+              }}
+            >
+              @{year.profile.login}
+            </span>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: u(10) }}>
