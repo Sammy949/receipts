@@ -12,7 +12,7 @@ type UsernameFormProps = {
   submitLabel?: string
 }
 
-export function UsernameForm({ defaultValue = "", autoFocus, submitLabel = "Make my card" }: UsernameFormProps) {
+export function UsernameForm({ defaultValue = "", autoFocus, submitLabel = "Print my receipt" }: UsernameFormProps) {
   const router = useRouter()
   const inputId = useId()
   const errorId = useId()

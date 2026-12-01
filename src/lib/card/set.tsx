@@ -2,6 +2,7 @@ import type { ReactElement } from "react"
 
 import { Card } from "@/lib/card/card"
 import { LanguageCard, StackCard, TimeOffCard, WeekCard } from "@/lib/card/insight-cards"
+import { ReceiptCard, ReceiptStory } from "@/lib/card/receipt-card"
 import { languageInsight, stackInsight, timeOffInsight, weekInsight } from "@/lib/contributions/insights"
 import { LANGUAGE_YEARS } from "@/lib/contributions/language-years"
 import type { ContributionYear } from "@/lib/contributions/types"
@@ -16,15 +17,17 @@ export { CARD_KINDS, CARD_LABELS, parseCardKind, type CardKind } from "@/lib/car
  */
 export type RenderOptions = {
   scale?: number
-  /** Host the cards credit, e.g. the site's own domain. */
+  /** Host shown on the receipt footer, e.g. the site's own domain. */
   site: string
+  /** "story" renders the tall 1080x1920 version (receipt only). */
+  format?: "card" | "story"
 }
 
 export function renderCard(
   kind: CardKind,
   year: ContributionYear,
   palette: Palette,
-  { scale = 1 }: RenderOptions,
+  { scale = 1, site, format = "card" }: RenderOptions,
 ): ReactElement | null {
   switch (kind) {
     case "year":
@@ -45,6 +48,12 @@ export function renderCard(
       const insight = timeOffInsight(year.weeks)
       return insight ? <TimeOffCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
+    case "receipt":
+      return format === "story" ? (
+        <ReceiptStory year={year} palette={palette} scale={scale} site={site} />
+      ) : (
+        <ReceiptCard year={year} palette={palette} scale={scale} site={site} />
+      )
   }
 }
 

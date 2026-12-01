@@ -74,10 +74,14 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
 
   return (
     <CardStudio
+      // A different year is a different set of cards; start the studio fresh.
+      key={options.period}
       login={result.year.profile.login}
       initialOptions={options}
       cards={cards}
       initialCard={cards.includes(requested) ? requested : "year"}
+      autoplayOnArrival={query.get("card") === null && query.get("period") === null}
+      years={[new Date().getUTCFullYear(), new Date().getUTCFullYear() - 1].map(String)}
       caption={suggestCaption(result.year)}
       isDemo={result.source === "fixture"}
     />

@@ -1,14 +1,17 @@
 "use client"
 
-import { Check, Copy, Download, Link2, Pause, Play } from "lucide-react"
+import { Check, Copy, Download, Link2, Pause, Play, Smartphone } from "lucide-react"
+import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { track } from "@/lib/analytics"
-import { CARD_LABELS, withCard, type CardKind } from "@/lib/card/kinds"
+import { SeasonTitle } from "@/components/season-title"
+import { CARD_LABELS, hasStoryFormat, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
+import { ROLLING } from "@/lib/contributions/period"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +21,10 @@ type CardStudioProps = {
   /** Cards this person's year has enough in it for, main card first. */
   cards: CardKind[]
   initialCard: CardKind
+  /** Play the set on arrival: a fresh visit, not a link to a card or a chosen year. */
+  autoplayOnArrival: boolean
+  /** Calendar years on offer, newest first, worked out on the server for today. */
+  years: string[]
   caption: string
   isDemo: boolean
 }
@@ -36,7 +43,16 @@ type Autoplay = "playing" | "paused" | "off"
 const THEME_ITEM =
   "h-9 px-4 text-muted-foreground data-[state=on]:bg-foreground data-[state=on]:text-background hover:data-[state=on]:bg-foreground/90 hover:data-[state=on]:text-background"
 
-export function CardStudio({ login, initialOptions, cards, initialCard, caption, isDemo }: CardStudioProps) {
+export function CardStudio({
+  login,
+  initialOptions,
+  cards,
+  initialCard,
+  autoplayOnArrival,
+  years,
+  caption,
+  isDemo,
+}: CardStudioProps) {
   const [options, setOptions] = useState(initialOptions)
   const [active, setActive] = useState<CardKind>(initialCard)
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set())
@@ -52,6 +68,14 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
   const activeQuery = withCard(query, active)
   const srcFor = (kind: CardKind) => `/api/card/${login}${withCard(query, kind)}`
   const downloadHref = `/api/card/${login}${activeQuery}${activeQuery ? "&" : "?"}download=1`
+  const storyHref = `${downloadHref}&format=story`
+  // Year choices: this year, last year, and the rolling view GitHub's profile shows.
+  const periods = [...years, ROLLING]
+  const periodHref = (period: string) => {
+    const params = new URLSearchParams(cardQuery({ ...options, period }).slice(1))
+    params.set("period", period)
+    return `/${login}?${params}`
+  }
   const isPreset = ACCENT_PRESETS.some((preset) => preset.hex === options.accent)
   const markLoaded = (src: string | null) => src && setLoaded((current) => new Set(current).add(src))
 
@@ -62,26 +86,21 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
   }, [login, query])
 
   // Images can finish loading before hydration, so onLoad never fires for them.
-  // Also start on the card the link asked for.
   useEffect(() => {
-    const track = trackRef.current
-    if (!track) return
-    track.querySelectorAll("img").forEach((image) => {
+    trackRef.current?.querySelectorAll("img").forEach((image) => {
       if (image.complete && image.naturalWidth > 0) markLoaded(image.getAttribute("src"))
     })
-    const index = cards.indexOf(initialCard)
-    if (index > 0) track.scrollTo({ left: index * track.clientWidth, behavior: "instant" })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, [])
+
 
   // Play only for a fresh visit: a link to a specific card should stay on it. Starts
   // on the first frame after hydration, the earliest the motion preference is known.
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    if (cards.length < 2 || initialCard !== "year" || reduce) return
+    if (cards.length < 2 || !autoplayOnArrival || reduce) return
     const frame = requestAnimationFrame(() => setAutoplay("playing"))
     return () => cancelAnimationFrame(frame)
-  }, [cards.length, initialCard])
+  }, [cards.length, autoplayOnArrival])
 
   useEffect(() => {
     const onVisibility = () => setTabHidden(document.hidden)
@@ -97,12 +116,11 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
     setOptions(change)
   }
 
-  /** The active pill finished filling: next card, or back to the start and rest. */
+  /** The active pill finished filling: next card, or rest on the finale (the receipt). */
   function advance() {
     const next = cards[cards.indexOf(active) + 1]
     if (next) return show(next)
     setAutoplay("off")
-    show(cards[0])
   }
 
   /**
@@ -111,6 +129,8 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
    * which made the pill jump back and step through every dot in between.
    */
   const scrollingTo = useRef<number | null>(null)
+  /** Track width the last time the resize observer ran (see onScroll). */
+  const trackWidth = useRef(0)
 
   function show(kind: CardKind) {
     const track = trackRef.current
@@ -128,6 +148,9 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
   function onScroll() {
     const track = trackRef.current
     if (!track) return
+    // A width change (resize, rotation) shifts scrollLeft by itself; that isn't a
+    // swipe. The resize observer puts the active card back in view instead.
+    if (track.clientWidth !== trackWidth.current) return
     if (scrollingTo.current !== null) {
       if (Math.abs(track.scrollLeft - scrollingTo.current * track.clientWidth) < 2) scrollingTo.current = null
       return
@@ -140,6 +163,29 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
   const takeOver = () => {
     scrollingTo.current = null
   }
+
+  // Keep the visible slide on the active card whenever the track changes width. This
+  // is also how a link to a card lands on it: the streamed page can mount the track at
+  // zero width, so a scroll on mount would compute 0px and stay on the first slide.
+  const activeRef = useRef(active)
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track) return
+    const observer = new ResizeObserver(() => {
+      const width = track.clientWidth
+      trackWidth.current = width
+      if (!width) return
+      const index = cards.indexOf(activeRef.current)
+      if (Math.abs(track.scrollLeft - index * width) < 2) return
+      scrollingTo.current = index
+      track.scrollTo({ left: index * width, behavior: "instant" })
+    })
+    observer.observe(track)
+    return () => observer.disconnect()
+  }, [cards])
 
   function onDotKey(event: React.KeyboardEvent) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
@@ -198,9 +244,14 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
         if (!(event.target as Element).closest("[data-carousel-nav]")) stopAutoplay()
       }}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h1 className="font-mono text-2xl tracking-tight sm:text-3xl">@{login}</h1>
-        {isDemo ? <p className="text-sm text-muted-foreground">Sample data, so you can see how it works.</p> : null}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <h1 className="text-[28px] leading-tight font-medium tracking-tight sm:text-4xl">
+          <SeasonTitle period={options.period} />
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          <span className="font-mono text-foreground">@{login}</span>
+          {isDemo ? <span className="ml-2">Sample data, so you can see how it works.</span> : null}
+        </p>
       </div>
 
       {/* One slide per card. Swipe on touch, scroll sideways on a trackpad, or use the dots. */}
@@ -355,6 +406,31 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
           </fieldset>
 
           <fieldset>
+            <legend className="mb-2 text-sm text-muted-foreground">Year</legend>
+            {/* Links, not state: a different year has different cards, so the server
+                works out the set again. */}
+            <div className="flex rounded-md border border-input">
+              {periods.map((period) => {
+                const current = period === options.period
+                return (
+                  <Link
+                    key={period}
+                    href={periodHref(period)}
+                    scroll={false}
+                    aria-current={current ? "page" : undefined}
+                    className={cn(
+                      "flex h-9 items-center px-4 text-sm text-muted-foreground first:rounded-l-md last:rounded-r-md hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      current && "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
+                    )}
+                  >
+                    {period === ROLLING ? "12 months" : period}
+                  </Link>
+                )
+              })}
+            </div>
+          </fieldset>
+
+          <fieldset>
             <legend className="mb-2 text-sm text-muted-foreground">Background</legend>
             <ToggleGroup
               type="single"
@@ -394,6 +470,21 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
               Download PNG
             </a>
           </Button>
+          {hasStoryFormat(active) ? (
+            <Button asChild variant="outline" className="h-10 px-4 text-[15px]">
+              <a
+                href={storyHref}
+                download={`receipts-${login}-${active}-story.png`}
+                onClick={() => {
+                  stopAutoplay()
+                  track("card-download", { demo: isDemo, card: active, format: "story" })
+                }}
+              >
+                <Smartphone />
+                For Stories
+              </a>
+            </Button>
+          ) : null}
         </div>
       </div>
 
