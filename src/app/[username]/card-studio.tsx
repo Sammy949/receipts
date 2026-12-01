@@ -105,21 +105,40 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
     show(cards[0])
   }
 
+  /**
+   * Slide index a dot, arrow key or the timer is scrolling to. While set, the scroll
+   * position doesn't pick the active card: mid-flight it still shows the old slide,
+   * which made the pill jump back and step through every dot in between.
+   */
+  const scrollingTo = useRef<number | null>(null)
+
   function show(kind: CardKind) {
     const track = trackRef.current
     const index = cards.indexOf(kind)
     if (!track || index < 0) return
     setActive(kind)
+    const left = index * track.clientWidth
+    if (Math.abs(track.scrollLeft - left) < 2) return
+    scrollingTo.current = index
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    track.scrollTo({ left: index * track.clientWidth, behavior: reduce ? "instant" : "smooth" })
+    track.scrollTo({ left, behavior: reduce ? "instant" : "smooth" })
   }
 
   // Swiping (or trackpad scrolling) picks the card that is mostly in view.
   function onScroll() {
     const track = trackRef.current
     if (!track) return
+    if (scrollingTo.current !== null) {
+      if (Math.abs(track.scrollLeft - scrollingTo.current * track.clientWidth) < 2) scrollingTo.current = null
+      return
+    }
     const kind = cards[Math.round(track.scrollLeft / track.clientWidth)]
     if (kind && kind !== active) setActive(kind)
+  }
+
+  /** A hand on the track mid-flight takes over from a dot, key or timer scroll. */
+  const takeOver = () => {
+    scrollingTo.current = null
   }
 
   function onDotKey(event: React.KeyboardEvent) {
@@ -189,8 +208,12 @@ export function CardStudio({ login, initialOptions, cards, initialCard, caption,
         ref={trackRef}
         onScroll={onScroll}
         onWheel={(event) => {
-          if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) stopAutoplay()
+          if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+            takeOver()
+            stopAutoplay()
+          }
         }}
+        onPointerDown={takeOver}
         {...holdProps}
         role={cards.length > 1 ? "region" : undefined}
         aria-roledescription={cards.length > 1 ? "carousel" : undefined}
