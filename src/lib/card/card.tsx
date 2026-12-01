@@ -1,4 +1,5 @@
 import { MARK_HEIGHT, MARK_WIDTH, markRects } from "@/components/brand/mark"
+import { periodPhrase } from "@/lib/contributions/period"
 import { computeStats, formatDay, formatFullDate, levelFor, levelThresholds, monthLabels } from "@/lib/contributions/stats"
 import type { ContributionYear } from "@/lib/contributions/types"
 import type { Palette } from "@/lib/palette"
@@ -78,7 +79,7 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
         </span>
         <div style={{ display: "flex", flexDirection: "column", paddingBottom: u(2) }}>
           <span style={{ fontSize: u(32), letterSpacing: u(-0.5), lineHeight: 1.2 }}>contributions on GitHub</span>
-          <span style={{ fontSize: u(32), letterSpacing: u(-0.5), lineHeight: 1.2 }}>in the last year</span>
+          <span style={{ fontSize: u(32), letterSpacing: u(-0.5), lineHeight: 1.2 }}>{periodPhrase(year.period)}</span>
           {stats.firstDate && stats.lastDate ? (
             <span style={{ ...mono, fontSize: u(17), color: palette.muted, marginTop: u(12) }}>
               {`${formatFullDate(stats.firstDate)} → ${formatFullDate(stats.lastDate)}`}
@@ -128,6 +129,9 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
                   height: u(cell),
                   borderRadius: u(2),
                   background: palette.levels[levelFor(day.count, thresholds)],
+                  // Days of the year still to come: present, so the grid reads as a whole
+                  // year, but faint enough that nobody mistakes them for days off.
+                  opacity: day.future ? 0.35 : 1,
                 }}
               />
             ))}

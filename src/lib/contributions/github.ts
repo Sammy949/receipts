@@ -4,18 +4,23 @@ import { cacheLife } from "next/cache"
 
 import { demoYear } from "./fixture"
 import { languageShares } from "./insights"
+import { periodRange, type Period } from "./period"
+import { markFuture } from "./stats"
 import type { ContributionYear, LookupResult } from "./types"
 
 const ENDPOINT = "https://api.github.com/graphql"
 
 const QUERY = /* GraphQL */ `
-  query ($login: String!) {
+  query ($login: String!, $from: DateTime, $to: DateTime) {
     user(login: $login) {
       login
       name
       avatarUrl(size: 160)
-      contributionsCollection {
+      contributionsCollection(from: $from, to: $to) {
         totalCommitContributions
+        totalPullRequestContributions
+        totalPullRequestReviewContributions
+        totalIssueContributions
         restrictedContributionsCount
         commitContributionsByRepository(maxRepositories: 100) {
           contributions {
@@ -50,6 +55,9 @@ type GraphQLResponse = {
       avatarUrl: string
       contributionsCollection: {
         totalCommitContributions: number
+        totalPullRequestContributions: number
+        totalPullRequestReviewContributions: number
+        totalIssueContributions: number
         restrictedContributionsCount: number
         commitContributionsByRepository: {
           contributions: { totalCount: number }
@@ -66,14 +74,21 @@ type GraphQLResponse = {
 }
 
 /**
- * Last-year contribution calendar for a GitHub user. Never throws: failures come back
- * as a typed error so pages and the image route can render a proper state.
+ * Contribution calendar for a GitHub user over `period`. Never throws: failures come
+ * back as a typed error so pages and the image route can render a proper state.
  */
-export async function getContributionYear(login: string): Promise<LookupResult> {
+export async function getContributionYear(login: string, period: Period): Promise<LookupResult> {
+  const result = await fetchYear(login, period)
+  if (!result.ok) return result
+  // Marked outside the cache so "today" stays current between refreshes.
+  return { ...result, year: { ...result.year, weeks: markFuture(result.year.weeks) } }
+}
+
+async function fetchYear(login: string, period: Period): Promise<LookupResult> {
   "use cache"
   cacheLife("hours")
 
-  if (login.toLowerCase() === "demo") return { ok: true, year: demoYear(), source: "fixture" }
+  if (login.toLowerCase() === "demo") return { ok: true, year: demoYear(new Date(), period), source: "fixture" }
 
   const token = process.env.GITHUB_TOKEN
   if (!token) return { ok: false, error: "not_configured" }
@@ -87,7 +102,7 @@ export async function getContributionYear(login: string): Promise<LookupResult> 
         "Content-Type": "application/json",
         "User-Agent": "receipts",
       },
-      body: JSON.stringify({ query: QUERY, variables: { login } }),
+      body: JSON.stringify({ query: QUERY, variables: { login, ...periodRange(period) } }),
     })
   } catch {
     return { ok: false, error: "upstream" }
@@ -105,6 +120,7 @@ export async function getContributionYear(login: string): Promise<LookupResult> 
   const collection = user.contributionsCollection
   const calendar = collection.contributionCalendar
   const year: ContributionYear = {
+    period,
     profile: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
     total: calendar.totalContributions,
     weeks: calendar.weeks.map((week) => ({
@@ -117,6 +133,9 @@ export async function getContributionYear(login: string): Promise<LookupResult> 
     work: {
       publicCommits: collection.totalCommitContributions,
       privateCount: collection.restrictedContributionsCount,
+      pullRequests: collection.totalPullRequestContributions,
+      reviews: collection.totalPullRequestReviewContributions,
+      issues: collection.totalIssueContributions,
       languages: languageShares(
         collection.commitContributionsByRepository.map((entry) => ({
           name: entry.repository.primaryLanguage?.name ?? null,

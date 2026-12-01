@@ -17,10 +17,11 @@ function weeksFrom(counts: number[]): ContributionWeek[] {
 }
 
 const yearWith = (work: Partial<WorkMix>, counts: number[] = []): ContributionYear => ({
+  period: "12m",
   profile: { login: "t", name: null, avatarUrl: null },
   total: counts.reduce((a, b) => a + b, 0),
   weeks: weeksFrom(counts),
-  work: { publicCommits: 0, privateCount: 0, languages: [], ...work },
+  work: { publicCommits: 0, privateCount: 0, pullRequests: 0, reviews: 0, issues: 0, languages: [], ...work },
 })
 
 const repeat = (n: number, value: number) => Array<number>(n).fill(value)

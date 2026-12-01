@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { connection } from "next/server"
 import { Suspense } from "react"
 
 import { SiteHeader } from "@/components/site-header"
@@ -25,14 +26,17 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[us
   if (!login) return {}
   // A link copied from any card in the set unfurls as that card, in its colours.
   const query = fromQuery(await searchParams)
+  // The default year depends on today's date, so read it per request.
+  await connection()
   let kind = parseCardKind(query.get("card"))
   // A card this year can't support would unfurl as a 404 image; use the main card,
   // the same fallback the page itself makes. The lookup is cached, so this is cheap.
+  const parsed = parseCardOptions(query)
   if (kind !== "year") {
-    const result = await getContributionYear(login)
+    const result = await getContributionYear(login, parsed.period)
     if (!result.ok || !availableCards(result.year).includes(kind)) kind = "year"
   }
-  const options = cardQuery(parseCardOptions(query))
+  const options = cardQuery(parsed)
   const image = `/api/card/${login}${withCard(options, kind)}`
   return {
     title: `@${login}`,
@@ -59,9 +63,10 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
   if (!login) notFound()
 
   const query = fromQuery(await searchParams)
+  await connection()
   const options = parseCardOptions(query)
 
-  const result = await getContributionYear(login)
+  const result = await getContributionYear(login, options.period)
   if (!result.ok) return <LookupFailed login={login} error={result.error} />
 
   const cards = availableCards(result.year)

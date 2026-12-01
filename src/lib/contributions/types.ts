@@ -4,6 +4,11 @@ export type ContributionDay = {
   count: number
   /** 0 = Sunday ... 6 = Saturday */
   weekday: number
+  /**
+   * A day of a calendar year that hasn't happened yet. GitHub returns the whole year
+   * with zeros; stats skip these (flattenDays) and grids draw them faded.
+   */
+  future?: true
 }
 
 export type ContributionWeek = {
@@ -30,9 +35,14 @@ export type WorkMix = {
   privateCount: number
   /** Commit-weighted main language of the top 100 repos, largest first. */
   languages: LanguageShare[]
+  pullRequests: number
+  reviews: number
+  issues: number
 }
 
 export type ContributionYear = {
+  /** "2026" for a calendar year, "12m" for the rolling last twelve months. */
+  period: string
   profile: Profile
   total: number
   weeks: ContributionWeek[]

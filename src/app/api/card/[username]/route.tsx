@@ -15,11 +15,11 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   const login = normaliseUsername(decodeURIComponent(username))
   if (!login) return new Response("Invalid GitHub username", { status: 400 })
 
-  const result = await getContributionYear(login)
+  const url = new URL(request.url)
+  const { accent, theme, period } = parseCardOptions(url.searchParams)
+  const result = await getContributionYear(login, period)
   if (!result.ok) return new Response(result.error, { status: STATUS[result.error] })
 
-  const url = new URL(request.url)
-  const { accent, theme } = parseCardOptions(url.searchParams)
   // Previews and link unfurls use 1x; the download is 2x for crisp text on retina screens.
   const scale = url.searchParams.get("download") ? 2 : 1
   const kind = parseCardKind(url.searchParams.get("card"))
