@@ -36,8 +36,13 @@ export function demoYear(today: Date = new Date()): ContributionYear {
     const month = date.getUTCMonth()
     const busySeason = month >= 5 && month <= 10 ? 1 : 0.35
     const weekend = weekday === 0 || weekday === 6 ? 0.5 : 1
-    const active = random() < 0.62 * busySeason * weekend
-    const count = active ? Math.ceil(random() ** 2 * 24 * busySeason) : 0
+    // A summer holiday (Aug 4-24) and the run back after it (Aug 25-Sep 14), by calendar
+    // date so the comeback card always has something to show.
+    const monthDay = (month + 1) * 100 + date.getUTCDate()
+    const holiday = monthDay >= 804 && monthDay <= 824
+    const runBack = monthDay >= 825 && monthDay <= 914
+    const active = !holiday && (runBack || random() < 0.62 * busySeason * weekend)
+    const count = active ? Math.max(1, Math.ceil(random() ** 2 * 24 * busySeason)) : 0
 
     total += count
     weeks.at(-1)!.days.push({ date: date.toISOString().slice(0, 10), count, weekday })
@@ -47,5 +52,15 @@ export function demoYear(today: Date = new Date()): ContributionYear {
     profile: { login: "demo", name: "Alex Morgan", avatarUrl: null },
     total,
     weeks,
+    work: {
+      publicCommits: Math.round(total * 0.62),
+      privateCount: Math.round(total * 0.21),
+      languages: [
+        { name: "TypeScript", commits: Math.round(total * 0.38) },
+        { name: "Python", commits: Math.round(total * 0.14) },
+        { name: "Go", commits: Math.round(total * 0.06) },
+        { name: "CSS", commits: Math.round(total * 0.04) },
+      ],
+    },
   }
 }

@@ -3,6 +3,7 @@ import "server-only"
 import { cacheLife } from "next/cache"
 
 import { demoYear } from "./fixture"
+import { languageShares } from "./insights"
 import type { ContributionYear, LookupResult } from "./types"
 
 const ENDPOINT = "https://api.github.com/graphql"
@@ -14,6 +15,18 @@ const QUERY = /* GraphQL */ `
       name
       avatarUrl(size: 160)
       contributionsCollection {
+        totalCommitContributions
+        restrictedContributionsCount
+        commitContributionsByRepository(maxRepositories: 100) {
+          contributions {
+            totalCount
+          }
+          repository {
+            primaryLanguage {
+              name
+            }
+          }
+        }
         contributionCalendar {
           totalContributions
           weeks {
@@ -36,6 +49,12 @@ type GraphQLResponse = {
       name: string | null
       avatarUrl: string
       contributionsCollection: {
+        totalCommitContributions: number
+        restrictedContributionsCount: number
+        commitContributionsByRepository: {
+          contributions: { totalCount: number }
+          repository: { primaryLanguage: { name: string } | null }
+        }[]
         contributionCalendar: {
           totalContributions: number
           weeks: { contributionDays: { date: string; contributionCount: number; weekday: number }[] }[]
@@ -83,7 +102,8 @@ export async function getContributionYear(login: string): Promise<LookupResult> 
   const user = body.data?.user
   if (!user) return { ok: false, error: body.errors ? "upstream" : "not_found" }
 
-  const calendar = user.contributionsCollection.contributionCalendar
+  const collection = user.contributionsCollection
+  const calendar = collection.contributionCalendar
   const year: ContributionYear = {
     profile: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
     total: calendar.totalContributions,
@@ -94,6 +114,16 @@ export async function getContributionYear(login: string): Promise<LookupResult> 
         weekday: day.weekday,
       })),
     })),
+    work: {
+      publicCommits: collection.totalCommitContributions,
+      privateCount: collection.restrictedContributionsCount,
+      languages: languageShares(
+        collection.commitContributionsByRepository.map((entry) => ({
+          name: entry.repository.primaryLanguage?.name ?? null,
+          commits: entry.contributions.totalCount,
+        })),
+      ),
+    },
   }
   return { ok: true, year, source: "github" }
 }
