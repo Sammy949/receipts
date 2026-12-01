@@ -1,12 +1,13 @@
 "use client"
 
-import { Check, Copy, Download, Link2 } from "lucide-react"
+import { Check, Copy, Download, Link2, Pause, Play } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { track } from "@/lib/analytics"
+import { CARD_LABELS, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
 import { cn } from "@/lib/utils"
@@ -14,36 +15,132 @@ import { cn } from "@/lib/utils"
 type CardStudioProps = {
   login: string
   initialOptions: CardOptions
+  /** Cards this person's year has enough in it for, main card first. */
+  cards: CardKind[]
+  initialCard: CardKind
   caption: string
   isDemo: boolean
 }
 
 const CUSTOM = "custom"
+/** How long each card stays up while the set plays. */
+const SLIDE_MS = 5000
+
+/**
+ * The set plays once through on arrival, as a preview, then rests on the main card.
+ * "off": stopped for good (any press in the studio, or it finished). "paused": the
+ * pause button, resumable. Copy and download act on the visible card, so the timer
+ * must never move it while someone is reaching for them.
+ */
+type Autoplay = "playing" | "paused" | "off"
 const THEME_ITEM =
   "h-9 px-4 text-muted-foreground data-[state=on]:bg-foreground data-[state=on]:text-background hover:data-[state=on]:bg-foreground/90 hover:data-[state=on]:text-background"
 
-export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudioProps) {
+export function CardStudio({ login, initialOptions, cards, initialCard, caption, isDemo }: CardStudioProps) {
   const [options, setOptions] = useState(initialOptions)
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const [active, setActive] = useState<CardKind>(initialCard)
+  const [loaded, setLoaded] = useState<Set<string>>(() => new Set())
   const [copied, setCopied] = useState<"link" | "caption" | null>(null)
-  const imageRef = useRef<HTMLImageElement>(null)
+  const [autoplay, setAutoplay] = useState<Autoplay>("off")
+  const [hovering, setHovering] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [tabHidden, setTabHidden] = useState(false)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const running = autoplay === "playing" && !hovering && !focused && !tabHidden
 
   const query = cardQuery(options)
-  const src = `/api/card/${login}${query}`
-  const downloadHref = `/api/card/${login}${query}${query ? "&" : "?"}download=1`
-  const loading = loadedSrc !== src
+  const activeQuery = withCard(query, active)
+  const srcFor = (kind: CardKind) => `/api/card/${login}${withCard(query, kind)}`
+  const downloadHref = `/api/card/${login}${activeQuery}${activeQuery ? "&" : "?"}download=1`
   const isPreset = ACCENT_PRESETS.some((preset) => preset.hex === options.accent)
+  const markLoaded = (src: string | null) => src && setLoaded((current) => new Set(current).add(src))
 
-  // Keep the address bar in sync so a copied link reproduces the same card.
+  // The address bar follows colour and background only. Browsing the set doesn't
+  // rewrite it; "Copy link" and the download add the card being looked at.
   useEffect(() => {
     window.history.replaceState(null, "", `/${login}${query}`)
   }, [login, query])
 
-  // The first image can finish loading before hydration, so onLoad never fires for it.
+  // Images can finish loading before hydration, so onLoad never fires for them.
+  // Also start on the card the link asked for.
   useEffect(() => {
-    const image = imageRef.current
-    if (image?.complete && image.naturalWidth > 0) setLoadedSrc(image.getAttribute("src"))
+    const track = trackRef.current
+    if (!track) return
+    track.querySelectorAll("img").forEach((image) => {
+      if (image.complete && image.naturalWidth > 0) markLoaded(image.getAttribute("src"))
+    })
+    const index = cards.indexOf(initialCard)
+    if (index > 0) track.scrollTo({ left: index * track.clientWidth, behavior: "instant" })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, [])
+
+  // Play only for a fresh visit: a link to a specific card should stay on it. Starts
+  // on the first frame after hydration, the earliest the motion preference is known.
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    if (cards.length < 2 || initialCard !== "year" || reduce) return
+    const frame = requestAnimationFrame(() => setAutoplay("playing"))
+    return () => cancelAnimationFrame(frame)
+  }, [cards.length, initialCard])
+
+  useEffect(() => {
+    const onVisibility = () => setTabHidden(document.hidden)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => document.removeEventListener("visibilitychange", onVisibility)
+  }, [])
+
+  const stopAutoplay = () => setAutoplay("off")
+
+  // Changing colour or background (by keyboard too) counts as taking over, like a press.
+  function updateOptions(change: (current: CardOptions) => CardOptions) {
+    stopAutoplay()
+    setOptions(change)
+  }
+
+  /** The active pill finished filling: next card, or back to the start and rest. */
+  function advance() {
+    const next = cards[cards.indexOf(active) + 1]
+    if (next) return show(next)
+    setAutoplay("off")
+    show(cards[0])
+  }
+
+  function show(kind: CardKind) {
+    const track = trackRef.current
+    const index = cards.indexOf(kind)
+    if (!track || index < 0) return
+    setActive(kind)
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    track.scrollTo({ left: index * track.clientWidth, behavior: reduce ? "instant" : "smooth" })
+  }
+
+  // Swiping (or trackpad scrolling) picks the card that is mostly in view.
+  function onScroll() {
+    const track = trackRef.current
+    if (!track) return
+    const kind = cards[Math.round(track.scrollLeft / track.clientWidth)]
+    if (kind && kind !== active) setActive(kind)
+  }
+
+  function onDotKey(event: React.KeyboardEvent) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
+    if (!step) return
+    event.preventDefault()
+    stopAutoplay()
+    const next = cards[(cards.indexOf(active) + step + cards.length) % cards.length]
+    show(next)
+    document.getElementById(`dot-${next}`)?.focus()
+  }
+
+  // Pause while someone is looking at the card or working the controls.
+  const holdProps = {
+    onPointerEnter: () => setHovering(true),
+    onPointerLeave: () => setHovering(false),
+    onFocus: () => setFocused(true),
+    onBlur: (event: React.FocusEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+    },
+  }
 
   // One event per card opened, not one per colour or background change.
   useEffect(() => {
@@ -56,12 +153,13 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
     clearTimeout(customTimer.current)
     customTimer.current = setTimeout(() => {
       const accent = parseHex(hex)
-      if (accent) setOptions((current) => ({ ...current, accent }))
+      if (accent) updateOptions((current) => ({ ...current, accent }))
     }, 180)
   }
 
   async function copy(kind: "link" | "caption") {
-    const text = kind === "link" ? `${window.location.origin}/${login}${query}` : caption
+    stopAutoplay()
+    const text = kind === "link" ? `${window.location.origin}/${login}${activeQuery}` : caption
     try {
       await navigator.clipboard.writeText(text)
       track("card-copy", { target: kind, demo: isDemo })
@@ -74,26 +172,113 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
   }
 
   return (
-    <div className="pt-6 sm:pt-10">
+    <div
+      className="pt-6 sm:pt-10"
+      // Any press outside the dots and play button means "I've got it from here".
+      onPointerDownCapture={(event) => {
+        if (!(event.target as Element).closest("[data-carousel-nav]")) stopAutoplay()
+      }}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <h1 className="font-mono text-2xl tracking-tight sm:text-3xl">@{login}</h1>
         {isDemo ? <p className="text-sm text-muted-foreground">Sample data, so you can see how it works.</p> : null}
       </div>
 
-      <div className="relative mt-6 overflow-hidden rounded-xl border border-border bg-card" aria-busy={loading}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the card route already returns a sized PNG */}
-        <img
-          ref={imageRef}
-          src={src}
-          width={1600}
-          height={900}
-          alt={`Contribution card for @${login}`}
-          onLoad={(event) => setLoadedSrc(event.currentTarget.getAttribute("src"))}
-          className={cn("aspect-video h-auto w-full transition-opacity duration-200", loading && "opacity-60")}
-        />
+      {/* One slide per card. Swipe on touch, scroll sideways on a trackpad, or use the dots. */}
+      <div
+        ref={trackRef}
+        onScroll={onScroll}
+        onWheel={(event) => {
+          if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) stopAutoplay()
+        }}
+        {...holdProps}
+        role={cards.length > 1 ? "region" : undefined}
+        aria-roledescription={cards.length > 1 ? "carousel" : undefined}
+        aria-label={cards.length > 1 ? "Your cards" : undefined}
+        className="mt-6 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {cards.map((kind, index) => {
+          const src = srcFor(kind)
+          return (
+            <div
+              key={kind}
+              id={`slide-${kind}`}
+              role={cards.length > 1 ? "group" : undefined}
+              aria-roledescription={cards.length > 1 ? "slide" : undefined}
+              aria-label={cards.length > 1 ? `${index + 1} of ${cards.length}: ${CARD_LABELS[kind]}` : undefined}
+              aria-busy={!loaded.has(src)}
+              className="w-full shrink-0 snap-center"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- the card route already returns a sized PNG */}
+              <img
+                src={src}
+                width={1600}
+                height={900}
+                alt={`${CARD_LABELS[kind]} card for @${login}`}
+                onLoad={(event) => markLoaded(event.currentTarget.getAttribute("src"))}
+                className={cn("aspect-video h-auto w-full transition-opacity duration-200", !loaded.has(src) && "opacity-60")}
+              />
+            </div>
+          )
+        })}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+      {cards.length > 1 ? (
+        <div className="mt-3 flex items-center justify-between gap-4">
+          <p className="text-sm" aria-live={autoplay === "playing" ? "off" : "polite"}>
+            {CARD_LABELS[active]}
+            <span className="ml-2 font-mono text-muted-foreground">
+              {cards.indexOf(active) + 1} of {cards.length}
+            </span>
+          </p>
+
+          <div data-carousel-nav className="flex items-center gap-1">
+            <div role="group" aria-label="Choose a card" className="flex items-center" onKeyDown={onDotKey}>
+              {cards.map((kind) => {
+                const isActive = kind === active
+                return (
+                  <button
+                    key={kind}
+                    id={`dot-${kind}`}
+                    type="button"
+                    aria-label={CARD_LABELS[kind]}
+                    aria-current={isActive ? "true" : undefined}
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => {
+                      stopAutoplay()
+                      show(kind)
+                    }}
+                    className="group flex h-9 items-center justify-center px-1.5 focus-visible:outline-none"
+                  >
+                    <span
+                      className={cn(
+                        "relative block h-2 overflow-hidden rounded-full bg-muted-foreground/35 transition-[width,background-color] duration-300 ease-out group-hover:bg-muted-foreground/60 group-focus-visible:ring-3 group-focus-visible:ring-ring/50 motion-reduce:transition-none",
+                        isActive ? "w-8" : "w-2",
+                        isActive && autoplay === "off" && "bg-foreground group-hover:bg-foreground",
+                      )}
+                    >
+                      {isActive && autoplay !== "off" ? (
+                        <PillFill key={active} running={running} onDone={advance} />
+                      ) : null}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 text-muted-foreground hover:text-foreground"
+              aria-label={autoplay === "playing" ? "Pause slideshow" : "Play slideshow"}
+              onClick={() => setAutoplay((current) => (current === "playing" ? "paused" : "playing"))}
+            >
+              {autoplay === "playing" ? <Pause /> : <Play />}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end" {...holdProps}>
         <div className="flex flex-wrap items-end gap-x-10 gap-y-6">
           <fieldset>
             <legend className="mb-2 text-sm text-muted-foreground">Colour</legend>
@@ -102,7 +287,7 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
                 type="single"
                 value={isPreset ? options.accent : CUSTOM}
                 onValueChange={(accent) => {
-                  if (accent && accent !== CUSTOM) setOptions((current) => ({ ...current, accent }))
+                  if (accent && accent !== CUSTOM) updateOptions((current) => ({ ...current, accent }))
                 }}
                 aria-label="Card colour"
                 spacing={2}
@@ -153,7 +338,7 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
               variant="outline"
               value={options.theme}
               onValueChange={(theme) => {
-                if (theme) setOptions((current) => ({ ...current, theme: theme as Theme }))
+                if (theme) updateOptions((current) => ({ ...current, theme: theme as Theme }))
               }}
               aria-label="Card background"
               spacing={0}
@@ -176,8 +361,11 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
           <Button asChild className="h-10 px-4 text-[15px]">
             <a
               href={downloadHref}
-              download={`receipts-${login}.png`}
-              onClick={() => track("card-download", { demo: isDemo })}
+              download={`receipts-${login}${active === "year" ? "" : `-${active}`}.png`}
+              onClick={() => {
+                stopAutoplay()
+                track("card-download", { demo: isDemo, card: active })
+              }}
             >
               <Download />
               Download PNG
@@ -201,5 +389,49 @@ export function CardStudio({ login, initialOptions, caption, isDemo }: CardStudi
         </p>
       </section>
     </div>
+  )
+}
+
+/**
+ * The timer inside the active dot. Web Animations rather than a CSS keyframe so it
+ * can pause and resume in place, and so the "done" signal comes from the same clock
+ * that draws the fill. Remounted (by key) for each card, so it always starts empty.
+ */
+function PillFill({ running, onDone }: { running: boolean; onDone: () => void }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const animation = useRef<Animation>(null)
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+
+  useEffect(() => {
+    const fill = ref.current?.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+      duration: SLIDE_MS,
+      easing: "linear",
+      fill: "forwards",
+    })
+    if (!fill) return
+    fill.pause()
+    fill.onfinish = () => done.current()
+    animation.current = fill
+    return () => fill.cancel()
+  }, [])
+
+  useEffect(() => {
+    if (running) animation.current?.play()
+    else animation.current?.pause()
+  }, [running])
+
+  // Starts empty via inline transform, which the animation then drives. Not Tailwind's
+  // scale-x-0: that sets the separate CSS `scale` property, which multiplies with the
+  // animated transform and kept the fill invisible.
+  return (
+    <span
+      ref={ref}
+      aria-hidden
+      className="absolute inset-0 origin-left rounded-full bg-foreground"
+      style={{ transform: "scaleX(0)" }}
+    />
   )
 }

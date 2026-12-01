@@ -4,20 +4,40 @@ import { Suspense } from "react"
 
 import { SiteHeader } from "@/components/site-header"
 import { suggestCaption } from "@/lib/card/caption"
-import { parseCardOptions } from "@/lib/card/options"
+import { cardQuery, parseCardOptions } from "@/lib/card/options"
+import { parseCardKind, withCard } from "@/lib/card/kinds"
+import { availableCards } from "@/lib/card/set"
 import { getContributionYear } from "@/lib/contributions/github"
 import { normaliseUsername } from "@/lib/username"
 
 import { CardStudio } from "./card-studio"
 import { LookupFailed } from "./lookup-failed"
 
-export async function generateMetadata({ params }: PageProps<"/[username]">): Promise<Metadata> {
+const fromQuery = (query: Record<string, string | string[] | undefined>) => ({
+  get: (name: string) => {
+    const value = query[name]
+    return typeof value === "string" ? value : null
+  },
+})
+
+export async function generateMetadata({ params, searchParams }: PageProps<"/[username]">): Promise<Metadata> {
   const login = normaliseUsername(decodeURIComponent((await params).username))
   if (!login) return {}
+  // A link copied from any card in the set unfurls as that card, in its colours.
+  const query = fromQuery(await searchParams)
+  let kind = parseCardKind(query.get("card"))
+  // A card this year can't support would unfurl as a 404 image; use the main card,
+  // the same fallback the page itself makes. The lookup is cached, so this is cheap.
+  if (kind !== "year") {
+    const result = await getContributionYear(login)
+    if (!result.ok || !availableCards(result.year).includes(kind)) kind = "year"
+  }
+  const options = cardQuery(parseCardOptions(query))
+  const image = `/api/card/${login}${withCard(options, kind)}`
   return {
     title: `@${login}`,
-    openGraph: { images: [{ url: `/api/card/${login}`, width: 1600, height: 900 }] },
-    twitter: { card: "summary_large_image", images: [`/api/card/${login}`] },
+    openGraph: { images: [{ url: image, width: 1600, height: 900 }] },
+    twitter: { card: "summary_large_image", images: [image] },
   }
 }
 
@@ -38,21 +58,21 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
   const login = normaliseUsername(decodeURIComponent((await params).username))
   if (!login) notFound()
 
-  const query = await searchParams
-  const options = parseCardOptions({
-    get: (name) => {
-      const value = query[name]
-      return typeof value === "string" ? value : null
-    },
-  })
+  const query = fromQuery(await searchParams)
+  const options = parseCardOptions(query)
 
   const result = await getContributionYear(login)
   if (!result.ok) return <LookupFailed login={login} error={result.error} />
+
+  const cards = availableCards(result.year)
+  const requested = parseCardKind(query.get("card"))
 
   return (
     <CardStudio
       login={result.year.profile.login}
       initialOptions={options}
+      cards={cards}
+      initialCard={cards.includes(requested) ? requested : "year"}
       caption={suggestCaption(result.year)}
       isDemo={result.source === "fixture"}
     />
