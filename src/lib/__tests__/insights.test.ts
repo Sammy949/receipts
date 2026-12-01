@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { availableCards } from "../card/set"
 import { demoYear } from "../contributions/fixture"
 import { comebackInsight, languageInsight, languageShares, weekInsight } from "../contributions/insights"
 import type { ContributionWeek, ContributionYear, WorkMix } from "../contributions/types"
@@ -118,5 +119,15 @@ describe("comebackInsight", () => {
   test("picks the longest qualifying break", () => {
     const counts = [...repeat(3, 1), ...repeat(15, 0), ...repeat(6, 1), ...repeat(25, 0), ...repeat(6, 1)]
     expect(comebackInsight(weeksFrom(counts))?.breakDays).toBe(25)
+  })
+})
+
+describe("availableCards", () => {
+  test("the demo year shows every card, so the sample can show off the set", () => {
+    expect(availableCards(demoYear(new Date(Date.UTC(2026, 11, 1))))).toEqual(["year", "language", "week", "comeback"])
+  })
+
+  test("a quiet year still gets its main card", () => {
+    expect(availableCards(yearWith({}, repeat(60, 0)))).toEqual(["year"])
   })
 })

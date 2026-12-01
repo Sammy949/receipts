@@ -1,8 +1,9 @@
 import { ImageResponse } from "next/og"
 
-import { CARD_HEIGHT, CARD_WIDTH, Card } from "@/lib/card/card"
+import { CARD_HEIGHT, CARD_WIDTH } from "@/lib/card/card"
 import { cardFonts } from "@/lib/card/fonts"
 import { parseCardOptions } from "@/lib/card/options"
+import { parseCardKind, renderCard } from "@/lib/card/set"
 import { getContributionYear } from "@/lib/contributions/github"
 import { buildPalette } from "@/lib/palette"
 import { normaliseUsername } from "@/lib/username"
@@ -21,13 +22,17 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   const { accent, theme } = parseCardOptions(url.searchParams)
   // Previews and link unfurls use 1x; the download is 2x for crisp text on retina screens.
   const scale = url.searchParams.get("download") ? 2 : 1
+  const kind = parseCardKind(url.searchParams.get("card"))
+  const element = renderCard(kind, result.year, buildPalette(accent, theme), scale)
+  // This year doesn't have enough in it for that card: say so rather than draw an empty one.
+  if (!element) return new Response("Not enough activity for this card", { status: 404 })
 
   const headers: Record<string, string> = {
     "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400",
   }
-  if (scale === 2) headers["Content-Disposition"] = `attachment; filename="receipts-${result.year.profile.login}.png"`
+  if (scale === 2) headers["Content-Disposition"] = `attachment; filename="receipts-${result.year.profile.login}${kind === "year" ? "" : `-${kind}`}.png"`
 
-  return new ImageResponse(<Card year={result.year} palette={buildPalette(accent, theme)} scale={scale} />, {
+  return new ImageResponse(element, {
     width: CARD_WIDTH * scale,
     height: CARD_HEIGHT * scale,
     fonts: await cardFonts(),
