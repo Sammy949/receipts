@@ -76,6 +76,14 @@ export type Palette = {
   levels: [string, string, string, string, string]
   /** Handle pill: a tint of the accent with accent-coloured text at AA contrast. */
   pill: { bg: string; text: string }
+  /** The chosen accent itself, for solid fills like the year pill. */
+  accent: string
+  /**
+   * Text on a solid accent fill. White by default (orange and white sit better than
+   * orange and black); dark only when the accent is too light for white to read
+   * even at display sizes (3:1, the large-text threshold), e.g. the gold preset.
+   */
+  onAccent: string
 }
 
 /**
@@ -93,5 +101,7 @@ export function buildPalette(accent: string, theme: Theme): Palette {
     muted: n.muted,
     levels: [n.empty, mix(n.bg, accent, 0.3), mix(n.bg, accent, 0.55), mix(n.bg, accent, 0.82), peak],
     pill: { bg: pillBg, text: readableOn(accent, pillBg) },
+    accent,
+    onAccent: contrast(accent, "#ffffff") >= 3 ? "#ffffff" : NEUTRALS.dark.bg,
   }
 }

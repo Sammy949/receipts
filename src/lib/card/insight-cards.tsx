@@ -3,11 +3,13 @@ import type { ReactNode } from "react"
 import { CARD_HEIGHT, CARD_WIDTH, CardHeader, PAD } from "@/lib/card/card"
 import {
   WEEKDAYS,
-  type ComebackInsight,
   type LanguageInsight,
+  type StackInsight,
+  type TimeOffInsight,
   type WeekInsight,
 } from "@/lib/contributions/insights"
-import { flattenDays, formatDay, levelFor, levelThresholds, monthLabels } from "@/lib/contributions/stats"
+import { isYear } from "@/lib/contributions/period"
+import { formatDay, levelFor, levelThresholds, monthLabels } from "@/lib/contributions/stats"
 import type { ContributionYear } from "@/lib/contributions/types"
 import type { Palette } from "@/lib/palette"
 
@@ -211,24 +213,175 @@ export function WeekCard({ year, palette, scale = 1, insight }: Base & { insight
   )
 }
 
-/* ---------- Break and comeback ---------- */
+/* ---------- Stack birth year ---------- */
 
-export function ComebackCard({ year, palette, scale = 1, insight }: Base & { insight: ComebackInsight }) {
+export function StackCard({ year, palette, scale = 1, insight }: Base & { insight: StackInsight }) {
   const u: U = (n) => n * scale
-  const days = flattenDays(year.weeks)
+  const now = new Date().getUTCFullYear()
+  // Decade-aligned axis that always reaches today and starts a little before the oldest language.
+  const axisStart = Math.min(1970, Math.floor((insight.oldest.year - 4) / 10) * 10)
+  const axisEnd = Math.ceil((now + 1) / 10) * 10
+  const AXIS_Y = 640
+  const x = (y: number) => PAD + ((y - axisStart) / (axisEnd - axisStart)) * CONTENT
+  const decades: number[] = []
+  for (let d = axisStart; d <= axisEnd; d += 10) decades.push(d)
+
+  // Labels sit in rows above the axis; a label drops to the next row when it would
+  // collide with one already placed (same-year languages like Java and PHP).
+  const LABEL_W = 150
+  const rows: number[][] = [[], [], []]
+  const placed = [...insight.points]
+    .sort((a, b) => b.share - a.share)
+    .map((point) => {
+      const cx = x(point.year)
+      const row = rows.findIndex((r) => r.every((other) => Math.abs(other - cx) > LABEL_W))
+      if (row === -1) return null
+      rows[row].push(cx)
+      return { ...point, cx, row }
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+
+  const age = now - insight.year
+  const avgX = x(insight.year)
+
+  return (
+    <Frame year={year} palette={palette} u={u}>
+      <Headline lines={[{ text: "My code was born" }, { text: `in ${insight.year}.` }]} size={112} u={u} palette={palette} />
+
+      {/* Axis and decade ticks. */}
+      <div style={{ position: "absolute", left: u(PAD), top: u(AXIS_Y), width: u(CONTENT), height: u(2), background: palette.levels[1] }} />
+      {decades.map((d) => (
+        <span
+          key={d}
+          style={{
+            position: "absolute",
+            left: u(x(d) - 40),
+            width: u(80),
+            top: u(AXIS_Y + 18),
+            display: "flex",
+            justifyContent: "center",
+            ...mono,
+            fontSize: u(15),
+            color: palette.muted,
+          }}
+        >
+          {String(d)}
+        </span>
+      ))}
+
+      {/* The average: a pin through the axis, labelled with the year and the stack's age. */}
+      <div style={{ position: "absolute", left: u(avgX - 1), top: u(AXIS_Y - 16), width: u(2), height: u(74), background: palette.levels[4] }} />
+      <div
+        style={{
+          position: "absolute",
+          left: u(Math.min(Math.max(avgX - 180, PAD), CARD_WIDTH - PAD - 360)),
+          top: u(AXIS_Y + 56),
+          width: u(360),
+          display: "flex",
+          justifyContent: "center",
+        }}
+      >
+        <span
+          style={{
+            display: "flex",
+            alignItems: "center",
+            height: u(36),
+            padding: `0 ${u(16)}px ${u(2)}px`,
+            borderRadius: u(18),
+            background: palette.accent,
+            color: palette.onAccent,
+            ...mono,
+            fontSize: u(20),
+            whiteSpace: "nowrap",
+          }}
+        >
+          {`${insight.year} · ${age} years old`}
+        </span>
+      </div>
+
+      {/* One dot per language, sized by share. */}
+      {placed.map((p) => {
+        const size = 14 + Math.sqrt(p.share) * 30
+        const labelTop = AXIS_Y - 70 - p.row * 50
+        return (
+          <div key={p.name} style={{ display: "flex" }}>
+            <div
+              style={{
+                position: "absolute",
+                left: u(p.cx - size / 2),
+                top: u(AXIS_Y + 1 - size / 2),
+                width: u(size),
+                height: u(size),
+                borderRadius: u(size),
+                background: palette.levels[3],
+                border: `${u(3)}px solid ${palette.bg}`,
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                left: u(p.cx),
+                top: u(labelTop + 30),
+                width: u(1),
+                height: u(AXIS_Y - labelTop - 30 - size / 2),
+                background: palette.levels[1],
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                left: u(p.cx - LABEL_W / 2),
+                top: u(labelTop),
+                width: u(LABEL_W),
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "baseline",
+                gap: u(8),
+              }}
+            >
+              <span style={{ fontSize: u(20) }}>{p.name}</span>
+              <span style={{ ...mono, fontSize: u(15), color: palette.muted }}>{String(p.year)}</span>
+            </div>
+          </div>
+        )
+      })}
+
+      <Footnote u={u} palette={palette}>
+        {insight.oldest.name === insight.newest.name
+          ? `All ${insight.oldest.name}, which first appeared in ${insight.oldest.year}. Averaged over ${num(insight.counted)} public code changes.`
+          : `${insight.oldest.name} (${insight.oldest.year}) pulls it back, ${insight.newest.name} (${insight.newest.year}) pulls it forward. Each language counts by how much I used it.`}
+      </Footnote>
+    </Frame>
+  )
+}
+
+/* ---------- Time off ---------- */
+
+export function TimeOffCard({ year, palette, scale = 1, insight }: Base & { insight: TimeOffInsight }) {
+  const u: U = (n) => n * scale
+  // Every day of the period, future ones included, so a calendar year spans the card.
+  const days = year.weeks.flatMap((week) => week.days)
   const thresholds = levelThresholds(year.weeks)
   const months = monthLabels(year.weeks)
   const pitch = CONTENT / days.length
   const ROW_TOP = 540
   const ROW_HEIGHT = 120
-  const backAt = insight.breakStart + insight.breakDays
-  const highlightEnd = backAt + (insight.shape === "streak" ? insight.streakDays : insight.windowDays)
-  const second =
-    insight.shape === "streak"
-      ? `Then ${insight.streakDays} days in a row.`
-      : `Then back on ${insight.activeAfter} of the next ${insight.windowDays}.`
+  const indexOf = (date: string) => days.findIndex((d) => d.date === date)
 
-  // Week index -> day index, for month labels taken from the main card's helper.
+  const { comeback, longestBreak } = insight
+  const breakFrom = comeback ? indexOf(comeback.dates.breakStart) : longestBreak ? indexOf(longestBreak.from) : -1
+  const breakDays = comeback?.breakDays ?? longestBreak?.days ?? 0
+  const backAt = breakFrom + breakDays
+  const highlightEnd = comeback ? backAt + (comeback.shape === "streak" ? comeback.streakDays : comeback.windowDays) : -1
+
+  const second = comeback
+    ? comeback.shape === "streak"
+      ? `Longest break: ${comeback.breakDays} days. Then ${comeback.streakDays} in a row.`
+      : `Longest break: ${comeback.breakDays} days. Then back on ${comeback.activeAfter} of the next ${comeback.windowDays}.`
+    : longestBreak
+      ? `Longest break: ${longestBreak.days} days, ${formatDay(longestBreak.from)} to ${formatDay(longestBreak.to)}.`
+      : "Never more than six days away."
+
   const weekStartIndex: number[] = []
   let acc = 0
   for (const week of year.weeks) {
@@ -236,22 +389,17 @@ export function ComebackCard({ year, palette, scale = 1, insight }: Base & { ins
     acc += week.days.length
   }
 
-  // Labels meet where the break ends: "off" reads leftward, the return reads rightward.
-  const turn = PAD + backAt * pitch
-
   return (
     <Frame year={year} palette={palette} u={u}>
-      <Headline
-        lines={[{ text: `${insight.breakDays} days off.`, muted: true }, { text: second }]}
-        size={108}
-        u={u}
-        palette={palette}
-      />
+      <Headline lines={[{ text: `${num(insight.daysOff)} days off GitHub.` }]} size={112} u={u} palette={palette} />
+      <span style={{ position: "absolute", left: u(PAD), right: u(PAD), top: u(176 + 112 + 28), fontSize: u(32), letterSpacing: u(-0.5) }}>
+        {second}
+      </span>
 
-      {/* The whole year as one row of days: taller means busier. */}
+      {/* The year as one row of days: taller means busier, gaps are days off. */}
       {days.map((day, i) => {
-        const level = levelFor(day.count, thresholds)
-        const inStreak = i >= backAt && i < highlightEnd
+        const level = day.future ? 0 : levelFor(day.count, thresholds)
+        const inReturn = i >= backAt && i < highlightEnd
         const height = level === 0 ? 4 : 28 + level * 22
         return (
           <div
@@ -263,22 +411,41 @@ export function ComebackCard({ year, palette, scale = 1, insight }: Base & { ins
               width: u(Math.max(1, pitch - 1)),
               height: u(height),
               borderRadius: u(1),
-              background: level === 0 ? palette.levels[0] : inStreak ? palette.levels[4] : palette.levels[1],
+              background: level === 0 ? palette.levels[0] : inReturn ? palette.levels[4] : palette.levels[1],
+              opacity: day.future ? 0.35 : 1,
             }}
           />
         )
       })}
 
-      {/* Labels pinned above the break and the streak. */}
-      <Marker x={turn} side="left" top={ROW_TOP - 44} text={`${insight.breakDays} days off`} color={palette.muted} u={u} />
-      <Marker
-        x={turn}
-        side="right"
-        top={ROW_TOP - 44}
-        text={insight.shape === "streak" ? `${insight.streakDays} in a row` : `${insight.activeAfter} of ${insight.windowDays} days`}
-        color={palette.fg}
-        u={u}
-      />
+      {breakFrom >= 0 ? (
+        <>
+          {/* A bracket over the longest break. */}
+          <div
+            style={{
+              position: "absolute",
+              left: u(PAD + breakFrom * pitch),
+              top: u(ROW_TOP + 70),
+              width: u(Math.max(2, breakDays * pitch - 1)),
+              height: u(14),
+              borderLeft: `${u(2)}px solid ${palette.muted}`,
+              borderRight: `${u(2)}px solid ${palette.muted}`,
+              borderTop: `${u(2)}px solid ${palette.muted}`,
+            }}
+          />
+          <Marker x={PAD + backAt * pitch} side="left" top={ROW_TOP - 44} text={`${breakDays} days off`} color={palette.muted} u={u} />
+          {comeback ? (
+            <Marker
+              x={PAD + backAt * pitch}
+              side="right"
+              top={ROW_TOP - 44}
+              text={comeback.shape === "streak" ? `${comeback.streakDays} in a row` : `${comeback.activeAfter} of ${comeback.windowDays} days`}
+              color={palette.fg}
+              u={u}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       {months.map(({ week, label }) => (
         <span
@@ -297,9 +464,7 @@ export function ComebackCard({ year, palette, scale = 1, insight }: Base & { ins
       ))}
 
       <Footnote u={u} palette={palette}>
-        {insight.shape === "streak"
-          ? `Off from ${formatDay(insight.dates.breakStart)} to ${formatDay(insight.dates.breakEnd)}. Back every day after that until ${formatDay(insight.dates.until)}.`
-          : `Off from ${formatDay(insight.dates.breakStart)} to ${formatDay(insight.dates.breakEnd)}. Back on ${insight.activeAfter} days by ${formatDay(insight.dates.until)}.`}
+        {`${num(insight.weekendDaysOff)} of them were weekends. Out of ${num(insight.daysSoFar)} days ${isYear(year.period) ? `so far in ${year.period}` : "in the last year"}.`}
       </Footnote>
     </Frame>
   )

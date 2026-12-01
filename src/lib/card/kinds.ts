@@ -1,12 +1,13 @@
 /** Card names, safe to import from client components (no renderer code). */
-export const CARD_KINDS = ["year", "language", "week", "comeback"] as const
+export const CARD_KINDS = ["year", "language", "stack", "week", "timeoff"] as const
 export type CardKind = (typeof CARD_KINDS)[number]
 
 export const CARD_LABELS: Record<CardKind, string> = {
   year: "Your year",
   language: "Top language",
+  stack: "Stack birth year",
   week: "Your week",
-  comeback: "Break and comeback",
+  timeoff: "Time off",
 }
 
 export function parseCardKind(value: string | null): CardKind {

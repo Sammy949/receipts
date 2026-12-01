@@ -23,7 +23,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   // Previews and link unfurls use 1x; the download is 2x for crisp text on retina screens.
   const scale = url.searchParams.get("download") ? 2 : 1
   const kind = parseCardKind(url.searchParams.get("card"))
-  const element = renderCard(kind, result.year, buildPalette(accent, theme), scale)
+  const element = renderCard(kind, result.year, buildPalette(accent, theme), { scale, site: url.host })
   // This year doesn't have enough in it for that card: say so rather than draw an empty one.
   if (!element) return new Response("Not enough activity for this card", { status: 404 })
 

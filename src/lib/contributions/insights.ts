@@ -137,3 +137,97 @@ export function comebackInsight(weeks: ContributionWeek[]): ComebackInsight | nu
 }
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const
+
+/* ---------- Stack birth year ---------- */
+
+/** Share of language-tagged commits that must have a known year before we name one. */
+export const STACK_MIN_COVERAGE = 0.7
+
+export type StackInsight = {
+  /** Commit-weighted average first-appeared year, rounded. */
+  year: number
+  /** Languages with a known year, largest share first (top six). */
+  points: { name: string; year: number; share: number }[]
+  oldest: { name: string; year: number }
+  newest: { name: string; year: number }
+  counted: number
+}
+
+/**
+ * "Your code was born in 1997": the average year your languages first appeared,
+ * weighted by how much of your public work each one was. Same base as the language
+ * card, so it hides under the same threshold, and also when too much of the work is
+ * in languages without a sourced year.
+ */
+export function stackInsight(year: ContributionYear, years: Record<string, number>): StackInsight | null {
+  const language = languageInsight(year)
+  if (!language) return null
+  const known = year.work.languages.filter((l) => years[l.name] !== undefined)
+  const knownCommits = known.reduce((sum, l) => sum + l.commits, 0)
+  if (knownCommits / language.counted < STACK_MIN_COVERAGE) return null
+
+  const average = known.reduce((sum, l) => sum + years[l.name] * l.commits, 0) / knownCommits
+  const points = known.slice(0, 6).map((l) => ({ name: l.name, year: years[l.name], share: l.commits / knownCommits }))
+  const byYear = [...points].sort((a, b) => a.year - b.year)
+  return {
+    year: Math.round(average),
+    points,
+    oldest: byYear[0],
+    newest: byYear.at(-1)!,
+    counted: knownCommits,
+  }
+}
+
+/* ---------- Time off ---------- */
+
+export const TIME_OFF_MIN_ACTIVE_DAYS = 30
+
+export type TimeOffInsight = {
+  /** Days so far in the period with nothing on GitHub. */
+  daysOff: number
+  daysSoFar: number
+  weekendDaysOff: number
+  /** The longest gap between two active days, if at least a week. */
+  longestBreak: { start: number; days: number; from: string; to: string } | null
+  /** The comeback after a long break, when there was one (see comebackInsight). */
+  comeback: ComebackInsight | null
+}
+
+/**
+ * Days off GitHub, said as a plain fact rather than a failing. "Off GitHub", never
+ * "off": private work without the profile setting would make "days off" untrue.
+ * Hidden for very quiet years, where nearly every day would count.
+ */
+export function timeOffInsight(weeks: ContributionWeek[]): TimeOffInsight | null {
+  const days = flattenDays(weeks)
+  const active = days.filter((d) => d.count > 0).length
+  if (active < TIME_OFF_MIN_ACTIVE_DAYS) return null
+
+  let longestBreak: TimeOffInsight["longestBreak"] = null
+  let seenActive = false
+  let i = 0
+  while (i < days.length) {
+    if (days[i].count > 0) {
+      seenActive = true
+      i += 1
+      continue
+    }
+    const start = i
+    while (i < days.length && days[i].count === 0) i += 1
+    const length = i - start
+    // Only gaps between two active days: the start may predate someone's year, the
+    // end is a break still going.
+    if (seenActive && i < days.length && length >= 7 && (!longestBreak || length > longestBreak.days)) {
+      longestBreak = { start, days: length, from: days[start].date, to: days[i - 1].date }
+    }
+  }
+
+  const off = days.filter((d) => d.count === 0)
+  return {
+    daysOff: off.length,
+    daysSoFar: days.length,
+    weekendDaysOff: off.filter((d) => d.weekday === 0 || d.weekday === 6).length,
+    longestBreak,
+    comeback: comebackInsight(weeks),
+  }
+}
