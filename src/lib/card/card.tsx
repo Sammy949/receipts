@@ -7,7 +7,7 @@ import type { Palette } from "@/lib/palette"
 export const CARD_WIDTH = 1600
 export const CARD_HEIGHT = 900
 
-const PAD = 96
+export const PAD = 96
 const GRID_TOP = 520
 const CELL_GAP = 5
 
@@ -37,7 +37,6 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
   const total = year.total.toLocaleString("en-US")
   // Geist digits run about 0.52em wide; shrink long totals so the caption still fits beside them.
   const numberSize = Math.min(250, Math.floor(930 / (0.52 * total.length)))
-  const displayName = year.profile.name?.trim() || year.profile.login
 
   const mono = { fontFamily: "Geist Mono" }
 
@@ -53,59 +52,7 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
         fontFamily: "Geist",
       }}
     >
-      {/* Header: who this is, and a quiet signature for where it came from. */}
-      <div
-        style={{
-          position: "absolute",
-          left: u(PAD),
-          right: u(PAD),
-          top: u(64),
-          height: u(48),
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: u(16) }}>
-          {year.profile.avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- Satori renders plain img only
-            <img
-              src={year.profile.avatarUrl}
-              width={u(48)}
-              height={u(48)}
-              style={{ borderRadius: u(24) }}
-              alt=""
-            />
-          ) : null}
-          <div style={{ display: "flex", alignItems: "center", gap: u(14) }}>
-            <span style={{ fontSize: u(24), fontWeight: 500, letterSpacing: u(-0.2) }}>{displayName}</span>
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                height: u(32),
-                // 2px of bottom padding lifts the mono glyphs to the optical centre.
-                padding: `0 ${u(13)}px ${u(2)}px`,
-                borderRadius: u(16),
-                background: palette.pill.bg,
-                color: palette.pill.text,
-                ...mono,
-                fontSize: u(17),
-              }}
-            >
-              @{year.profile.login}
-            </span>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: u(10) }}>
-          <svg width={u((20 * MARK_WIDTH) / MARK_HEIGHT)} height={u(20)} viewBox={`0 0 ${MARK_WIDTH} ${MARK_HEIGHT}`}>
-            {markRects(palette.levels[4]).map(({ key, ...rect }) => (
-              <rect key={key} {...rect} />
-            ))}
-          </svg>
-          <span style={{ fontSize: u(20), color: palette.muted, letterSpacing: u(-0.2) }}>receipts</span>
-        </div>
-      </div>
+      <CardHeader year={year} palette={palette} u={u} />
 
       {/* The number, with its plain-language caption beside it. */}
       <div
@@ -238,6 +185,66 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
             u={u}
           />
         ) : null}
+      </div>
+    </div>
+  )
+}
+
+/** Who this is, and a quiet signature for where it came from. Shared by every card. */
+export function CardHeader({ year, palette, u }: { year: ContributionYear; palette: Palette; u: (n: number) => number }) {
+  const displayName = year.profile.name?.trim() || year.profile.login
+  const mono = { fontFamily: "Geist Mono" }
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: u(PAD),
+        right: u(PAD),
+        top: u(64),
+        height: u(48),
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: u(16) }}>
+        {year.profile.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- Satori renders plain img only
+          <img
+            src={year.profile.avatarUrl}
+            width={u(48)}
+            height={u(48)}
+            style={{ borderRadius: u(24) }}
+            alt=""
+          />
+        ) : null}
+        <div style={{ display: "flex", alignItems: "center", gap: u(14) }}>
+          <span style={{ fontSize: u(24), fontWeight: 500, letterSpacing: u(-0.2) }}>{displayName}</span>
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              height: u(32),
+              // 2px of bottom padding lifts the mono glyphs to the optical centre.
+              padding: `0 ${u(13)}px ${u(2)}px`,
+              borderRadius: u(16),
+              background: palette.pill.bg,
+              color: palette.pill.text,
+              ...mono,
+              fontSize: u(17),
+            }}
+          >
+            @{year.profile.login}
+          </span>
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: u(10) }}>
+        <svg width={u((20 * MARK_WIDTH) / MARK_HEIGHT)} height={u(20)} viewBox={`0 0 ${MARK_WIDTH} ${MARK_HEIGHT}`}>
+          {markRects(palette.levels[4]).map(({ key, ...rect }) => (
+            <rect key={key} {...rect} />
+          ))}
+        </svg>
+        <span style={{ fontSize: u(20), color: palette.muted, letterSpacing: u(-0.2) }}>receipts</span>
       </div>
     </div>
   )
