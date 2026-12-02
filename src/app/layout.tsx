@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: { default: "Receipts", template: "%s · Receipts" },
-  description: "Your GitHub year on one clean card, in words people who don't code understand.",
+  description: "Your GitHub year, printed as a receipt. Plain enough for the people in your life who don't code.",
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
