@@ -2,9 +2,10 @@ import type { ReactNode } from "react"
 
 import { CARD_HEIGHT, CARD_WIDTH, CardHeader, PAD } from "@/lib/card/card"
 import {
+  MONTHS,
   WEEKDAYS,
   type LanguageInsight,
-  type StackInsight,
+  type MonthInsight,
   type TimeOffInsight,
   type WeekInsight,
 } from "@/lib/contributions/insights"
@@ -213,143 +214,57 @@ export function WeekCard({ year, palette, scale = 1, insight }: Base & { insight
   )
 }
 
-/* ---------- Stack birth year ---------- */
+/* ---------- My month ---------- */
 
-export function StackCard({ year, palette, scale = 1, insight }: Base & { insight: StackInsight }) {
+export function MonthCard({ year, palette, scale = 1, insight }: Base & { insight: MonthInsight }) {
   const u: U = (n) => n * scale
-  const now = new Date().getUTCFullYear()
-  // Decade-aligned axis that always reaches today and starts a little before the oldest language.
-  const axisStart = Math.min(1970, Math.floor((insight.oldest.year - 4) / 10) * 10)
-  const axisEnd = Math.ceil((now + 1) / 10) * 10
-  const AXIS_Y = 640
-  const x = (y: number) => PAD + ((y - axisStart) / (axisEnd - axisStart)) * CONTENT
-  const decades: number[] = []
-  for (let d = axisStart; d <= axisEnd; d += 10) decades.push(d)
-
-  // Labels sit in rows above the axis; a label drops to the next row when it would
-  // collide with one already placed (same-year languages like Java and PHP).
-  const LABEL_W = 150
-  const rows: number[][] = [[], [], []]
-  const placed = [...insight.points]
-    .sort((a, b) => b.share - a.share)
-    .map((point) => {
-      const cx = x(point.year)
-      const row = rows.findIndex((r) => r.every((other) => Math.abs(other - cx) > LABEL_W))
-      if (row === -1) return null
-      rows[row].push(cx)
-      return { ...point, cx, row }
-    })
-    .filter((p): p is NonNullable<typeof p> => p !== null)
-
-  const age = now - insight.year
-  const avgX = x(insight.year)
+  const max = Math.max(...insight.totals)
+  const GAP = 16
+  const barWidth = (CONTENT - GAP * 11) / 12
+  const CHART_TOP = 392
+  const CHART_HEIGHT = 290
+  const month = MONTHS[insight.top]
+  const headline = `${month} was my month.`
+  const size = fitSize(headline, 120)
+  // Months still to come in a calendar year in progress: shown faint, like future days.
+  const now = new Date()
+  const future = (m: number) => isYear(year.period) && Number(year.period) === now.getUTCFullYear() && m > now.getUTCMonth()
 
   return (
     <Frame year={year} palette={palette} u={u}>
-      <Headline lines={[{ text: "My code was born" }, { text: `in ${insight.year}.` }]} size={112} u={u} palette={palette} />
+      <Headline lines={[{ text: headline }]} size={size} u={u} palette={palette} />
+      <span style={{ position: "absolute", left: u(PAD), right: u(PAD), top: u(176 + size + 24), fontSize: u(32), letterSpacing: u(-0.5) }}>
+        {`${num(insight.totals[insight.top])} contributions in ${insight.days} days. ${pct(insight.share)}% of my year.`}
+      </span>
 
-      {/* Axis and decade ticks. */}
-      <div style={{ position: "absolute", left: u(PAD), top: u(AXIS_Y), width: u(CONTENT), height: u(2), background: palette.levels[1] }} />
-      {decades.map((d) => (
-        <span
-          key={d}
-          style={{
-            position: "absolute",
-            left: u(x(d) - 40),
-            width: u(80),
-            top: u(AXIS_Y + 18),
-            display: "flex",
-            justifyContent: "center",
-            ...mono,
-            fontSize: u(15),
-            color: palette.muted,
-          }}
-        >
-          {String(d)}
-        </span>
-      ))}
-
-      {/* The average: a pin through the axis, labelled with the year and the stack's age. */}
-      <div style={{ position: "absolute", left: u(avgX - 1), top: u(AXIS_Y - 16), width: u(2), height: u(74), background: palette.levels[4] }} />
-      <div
-        style={{
-          position: "absolute",
-          left: u(Math.min(Math.max(avgX - 180, PAD), CARD_WIDTH - PAD - 360)),
-          top: u(AXIS_Y + 56),
-          width: u(360),
-          display: "flex",
-          justifyContent: "center",
-        }}
-      >
-        <span
-          style={{
-            display: "flex",
-            alignItems: "center",
-            height: u(36),
-            padding: `0 ${u(16)}px ${u(2)}px`,
-            borderRadius: u(18),
-            background: palette.accent,
-            color: palette.onAccent,
-            ...mono,
-            fontSize: u(20),
-            whiteSpace: "nowrap",
-          }}
-        >
-          {`${insight.year} · ${age} years old`}
-        </span>
-      </div>
-
-      {/* One dot per language, sized by share. */}
-      {placed.map((p) => {
-        const size = 14 + Math.sqrt(p.share) * 30
-        const labelTop = AXIS_Y - 70 - p.row * 50
+      {insight.totals.map((total, m) => {
+        const height = Math.max(6, (total / max) * CHART_HEIGHT)
+        const isTop = m === insight.top
         return (
-          <div key={p.name} style={{ display: "flex" }}>
-            <div
-              style={{
-                position: "absolute",
-                left: u(p.cx - size / 2),
-                top: u(AXIS_Y + 1 - size / 2),
-                width: u(size),
-                height: u(size),
-                borderRadius: u(size),
-                background: palette.levels[3],
-                border: `${u(3)}px solid ${palette.bg}`,
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                left: u(p.cx),
-                top: u(labelTop + 30),
-                width: u(1),
-                height: u(AXIS_Y - labelTop - 30 - size / 2),
-                background: palette.levels[1],
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                left: u(p.cx - LABEL_W / 2),
-                top: u(labelTop),
-                width: u(LABEL_W),
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "baseline",
-                gap: u(8),
-              }}
-            >
-              <span style={{ fontSize: u(20) }}>{p.name}</span>
-              <span style={{ ...mono, fontSize: u(15), color: palette.muted }}>{String(p.year)}</span>
-            </div>
+          <div
+            key={m}
+            style={{
+              position: "absolute",
+              left: u(PAD + m * (barWidth + GAP)),
+              top: u(CHART_TOP),
+              width: u(barWidth),
+              height: u(CHART_HEIGHT + 90),
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              justifyContent: "flex-end",
+              opacity: future(m) ? 0.35 : 1,
+            }}
+          >
+            {isTop ? <span style={{ ...mono, fontSize: u(17), color: palette.fg, marginBottom: u(10) }}>{num(total)}</span> : null}
+            <div style={{ width: u(barWidth), height: u(height), borderRadius: u(4), background: isTop ? palette.levels[4] : palette.levels[2] }} />
+            <span style={{ ...mono, fontSize: u(17), color: isTop ? palette.fg : palette.muted, marginTop: u(14) }}>{MONTHS[m].slice(0, 3)}</span>
           </div>
         )
       })}
 
       <Footnote u={u} palette={palette}>
-        {insight.oldest.name === insight.newest.name
-          ? `All ${insight.oldest.name}, which first appeared in ${insight.oldest.year}. Averaged over ${num(insight.counted)} public code changes.`
-          : `${insight.oldest.name} (${insight.oldest.year}) pulls it back, ${insight.newest.name} (${insight.newest.year}) pulls it forward. Each language counts by how much I used it.`}
+        {`Every contribution counted by the month it happened in${isYear(year.period) ? ` ${year.period}` : ", over the last twelve months"}.`}
       </Footnote>
     </Frame>
   )

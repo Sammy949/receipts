@@ -95,7 +95,13 @@ export async function getContributionYear(login: string, period: Period): Promis
  */
 async function cachedLookup(login: string, period: Period): Promise<LookupResult> {
   "use cache"
-  const result = await lookup(login, period)
+  let result = await lookup(login, period)
+  // GitHub sometimes times out on big accounts' heavy queries and answers with an error
+  // that clears on the next try. One retry turns that hiccup into a card, not a 502.
+  if (!result.ok && result.error === "upstream") {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    result = await lookup(login, period)
+  }
   const finished = isYear(period) && Number(period) < new Date().getUTCFullYear()
   if (!result.ok && result.error !== "not_found") cacheLife("seconds")
   else if (finished) cacheLife("weeks")

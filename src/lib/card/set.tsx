@@ -4,10 +4,9 @@ import { Backdrop } from "@/lib/card/backdrop"
 import type { BackdropName } from "@/lib/card/backdrop-names"
 import { CARD_HEIGHT, CARD_WIDTH, Card } from "@/lib/card/card"
 import { Stickers } from "@/lib/card/stickers"
-import { LanguageCard, StackCard, TimeOffCard, WeekCard } from "@/lib/card/insight-cards"
+import { LanguageCard, MonthCard, TimeOffCard, WeekCard } from "@/lib/card/insight-cards"
 import { ReceiptCard, ReceiptPaper, ReceiptStory } from "@/lib/card/receipt-card"
-import { languageInsight, stackInsight, timeOffInsight, weekInsight } from "@/lib/contributions/insights"
-import { LANGUAGE_YEARS } from "@/lib/contributions/language-years"
+import { languageInsight, monthInsight, timeOffInsight, weekInsight } from "@/lib/contributions/insights"
 import type { ContributionYear } from "@/lib/contributions/types"
 import { CARD_KINDS, type CardKind } from "@/lib/card/kinds"
 import { luminance, type Palette } from "@/lib/palette"
@@ -65,9 +64,9 @@ function cardElement(
       const insight = languageInsight(year)
       return insight ? <LanguageCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
-    case "stack": {
-      const insight = stackInsight(year, LANGUAGE_YEARS)
-      return insight ? <StackCard year={year} palette={palette} scale={scale} insight={insight} /> : null
+    case "month": {
+      const insight = monthInsight(year.weeks)
+      return insight ? <MonthCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
     case "week": {
       const insight = weekInsight(year.weeks)
@@ -91,7 +90,7 @@ function cardElement(
 export function availableCards(year: ContributionYear): CardKind[] {
   return CARD_KINDS.filter((kind) => {
     if (kind === "language") return languageInsight(year) !== null
-    if (kind === "stack") return stackInsight(year, LANGUAGE_YEARS) !== null
+    if (kind === "month") return monthInsight(year.weeks) !== null
     if (kind === "week") return weekInsight(year.weeks) !== null
     if (kind === "timeoff") return timeOffInsight(year.weeks) !== null
     return true
