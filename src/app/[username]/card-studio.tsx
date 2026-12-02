@@ -17,6 +17,7 @@ import {
   VolumeX,
 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -30,6 +31,7 @@ import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
 import { createMusic, TRACK, type Music } from "@/lib/music"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
+import { normaliseUsername } from "@/lib/username"
 import { cn } from "@/lib/utils"
 
 type CardStudioProps = {
@@ -43,6 +45,8 @@ type CardStudioProps = {
   /** Calendar years on offer, newest first, worked out on the server for today. */
   years: string[]
   caption: string
+  /** Who and how much, for the opener that plays before the cards on arrival. */
+  opener: { name: string | null; avatarUrl: string | null; total: number }
   isDemo: boolean
 }
 
@@ -75,6 +79,7 @@ export function CardStudio({
   autoplayOnArrival,
   years,
   caption,
+  opener,
   isDemo,
 }: CardStudioProps) {
   const [options, setOptions] = useState(initialOptions)
@@ -89,6 +94,8 @@ export function CardStudio({
   const [sound, setSound] = useState(true)
   // Browsers hold audio until the first tap, click or key press on the page.
   const [audioLocked, setAudioLocked] = useState(true)
+  /** The arrival opener: null when not showing, else the greeting to show. */
+  const [intro, setIntro] = useState<{ greet: string | null } | null>(null)
   /** When the first gesture unlocked audio; a press on the speaker in that moment means "start". */
   const unlockedAt = useRef(0)
   const [bundling, setBundling] = useState(false)
@@ -131,12 +138,34 @@ export function CardStudio({
 
   // Play only for a fresh visit: a link to a specific card should stay on it. Starts
   // on the first frame after hydration, the earliest the motion preference is known.
+  // A fresh visit opens with a short greeting and the total counting up, then the
+  // slideshow takes over. The person who typed their own name gets "Hey Linus"; someone
+  // opening a shared link gets a neutral opener instead.
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     if (cards.length < 2 || !autoplayOnArrival || reduce) return
-    const frame = requestAnimationFrame(() => setAutoplay("playing"))
+    let greet: string | null = null
+    try {
+      if (window.sessionStorage.getItem("receipts:greet") === login.toLowerCase()) {
+        greet = opener.name?.trim().split(/\s+/)[0] || `@${login}`
+      }
+    } catch {
+      // Storage blocked: neutral opener.
+    }
+    const frame = requestAnimationFrame(() => setIntro({ greet }))
     return () => cancelAnimationFrame(frame)
-  }, [cards.length, autoplayOnArrival])
+  }, [cards.length, autoplayOnArrival, login, opener.name])
+
+  function endIntro() {
+    // The greeting is used once: a reload or a shared link afterwards gets the neutral one.
+    try {
+      window.sessionStorage.removeItem("receipts:greet")
+    } catch {
+      // Storage blocked: nothing to clear.
+    }
+    setIntro(null)
+    setAutoplay("playing")
+  }
 
   useEffect(() => {
     const onVisibility = () => setTabHidden(document.hidden)
@@ -388,6 +417,7 @@ export function CardStudio({
       </div>
 
       {/* One slide per card. Swipe on touch, scroll sideways on a trackpad, or use the dots. */}
+      <div className="relative mt-6">
       <div
         ref={trackRef}
         onScroll={onScroll}
@@ -402,7 +432,7 @@ export function CardStudio({
         role={cards.length > 1 ? "region" : undefined}
         aria-roledescription={cards.length > 1 ? "carousel" : undefined}
         aria-label={cards.length > 1 ? "Cards" : undefined}
-        className="mt-6 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-xl border border-border bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {cards.map((kind, index) => {
           const src = srcFor(kind)
@@ -431,6 +461,18 @@ export function CardStudio({
             </div>
           )
         })}
+      </div>
+
+        {intro ? (
+          <Opener
+            greet={intro.greet}
+            login={login}
+            avatarUrl={opener.avatarUrl}
+            total={opener.total}
+            period={options.period}
+            onDone={endIntro}
+          />
+        ) : null}
       </div>
 
       {cards.length > 1 ? (
@@ -727,6 +769,7 @@ export function CardStudio({
           <p className="mt-2 text-xs text-muted-foreground">
             Right-click Download, or press and hold on a phone, for all {cards.length} cards at once.
           </p>
+          <SplitWith login={login} />
           <p className="mt-1 text-xs text-muted-foreground">
             Music: {TRACK.title} by{" "}
             <a href={TRACK.source} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
@@ -896,5 +939,125 @@ function YearStrip({ periods, current, hrefFor }: { periods: string[]; current: 
         </button>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * The few seconds before the cards: who it is, then the year's total counting up like a
+ * till display, then it gets out of the way. Any press skips it. Never shown under
+ * reduced motion; without JavaScript it simply never appears.
+ */
+function Opener({
+  greet,
+  login,
+  avatarUrl,
+  total,
+  period,
+  onDone,
+}: {
+  greet: string | null
+  login: string
+  avatarUrl: string | null
+  total: number
+  period: string
+  onDone: () => void
+}) {
+  const [shown, setShown] = useState(0)
+  const [leaving, setLeaving] = useState(false)
+  const done = useRef(onDone)
+  useEffect(() => {
+    done.current = onDone
+  })
+
+  useEffect(() => {
+    const start = performance.now() + 700
+    const COUNT = 1500
+    let frame = 0
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / COUNT))
+      setShown(Math.round(total * (1 - Math.pow(1 - p, 3))))
+      if (p < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    // Hold on the full number for a beat, fade, hand over to the slideshow.
+    const leave = setTimeout(() => setLeaving(true), 700 + COUNT + 1100)
+    const end = setTimeout(() => done.current(), 700 + COUNT + 1100 + 450)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(leave)
+      clearTimeout(end)
+    }
+  }, [total])
+
+  const season = period === ROLLING ? "last 12 months" : period
+  return (
+    <button
+      type="button"
+      onClick={() => done.current()}
+      aria-label="Skip intro"
+      className={cn(
+        "absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-xl bg-card text-center transition-opacity duration-500",
+        leaving ? "opacity-0" : "animate-[skeleton-in_300ms_ease-out_both] opacity-100",
+      )}
+    >
+      {avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a GitHub avatar, already sized
+        <img src={avatarUrl} alt="" width={72} height={72} className="size-12 rounded-full ring-2 ring-border sm:size-[72px]" />
+      ) : null}
+      <p className="text-xl font-medium tracking-tight sm:text-4xl">
+        {greet ? `Hey ${greet}.` : `@${login}'s ${season},`}
+        <span className="block text-muted-foreground">{greet ? `Let's print your ${season}.` : "printing now."}</span>
+      </p>
+      <p className="font-mono text-4xl tracking-tight tabular-nums sm:text-7xl">
+        {shown.toLocaleString("en-US")}
+      </p>
+      <p className="font-mono text-xs tracking-[0.25em] text-muted-foreground uppercase">contributions</p>
+    </button>
+  )
+}
+
+/**
+ * "Split the bill": put this year next to a friend's on one receipt. Goes to
+ * /<this>/vs/<friend>, which checks the friend exists before showing anything.
+ */
+function SplitWith({ login }: { login: string }) {
+  const router = useRouter()
+  const [friend, setFriend] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <form
+      className="mt-4 flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const other = normaliseUsername(friend)
+        if (!other) return setError(friend.trim() ? "That isn't a valid GitHub username." : "Type a friend's username.")
+        if (other.toLowerCase() === login.toLowerCase()) return setError("Pick someone else to split with.")
+        router.push(`/${login}/vs/${other}`)
+      }}
+    >
+      <label htmlFor="split-with" className="text-sm text-muted-foreground">
+        Split the bill with
+      </label>
+      <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-background/60 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+        <span className="font-mono text-sm text-muted-foreground select-none">@</span>
+        <input
+          id="split-with"
+          value={friend}
+          onChange={(event) => {
+            setFriend(event.target.value)
+            setError(null)
+          }}
+          placeholder="username"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm outline-none placeholder:text-muted-foreground/60"
+        />
+      </div>
+      <Button type="submit" variant="outline" className="h-9 px-3">
+        Split
+      </Button>
+      {error ? <p role="alert" className="w-full text-xs text-destructive">{error}</p> : null}
+    </form>
   )
 }

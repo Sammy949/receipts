@@ -3,8 +3,7 @@ import type { ReactElement, ReactNode } from "react"
 import { MARK_HEIGHT, MARK_WIDTH, markRects } from "@/components/brand/mark"
 import { CARD_WIDTH, PAD } from "@/lib/card/card"
 import type { CardKind } from "@/lib/card/kinds"
-import { languageInsight, stackInsight, timeOffInsight, weekInsight, WEEKDAYS } from "@/lib/contributions/insights"
-import { LANGUAGE_YEARS } from "@/lib/contributions/language-years"
+import { languageInsight, monthInsight, MONTHS, timeOffInsight, weekInsight, WEEKDAYS } from "@/lib/contributions/insights"
 import { computeStats, formatDay } from "@/lib/contributions/stats"
 import type { ContributionYear } from "@/lib/contributions/types"
 import type { Palette } from "@/lib/palette"
@@ -145,7 +144,7 @@ const STICKERS: Record<string, Sticker> = {
           }}
         >
           <span style={{ fontSize: 26 * k, fontWeight: 500, letterSpacing: -0.8 * k, lineHeight: 1 }}>LGTM</span>
-          <span style={{ ...mono, fontSize: 7 * k, letterSpacing: 1.2 * k, marginTop: 5 * k, color: "#5c5a52" }}>LOOKS GOOD TO ME</span>
+          <span style={{ ...mono, fontSize: 6 * k, letterSpacing: 0.6 * k, marginTop: 5 * k, color: "#5c5a52", whiteSpace: "nowrap" }}>LOOKS GOOD TO ME</span>
         </div>
       </DieCut>
     ),
@@ -443,13 +442,12 @@ function earnedFor(kind: CardKind, year: ContributionYear): Sticker | null {
       if (insight.weekendShare >= 0.25) return burst(`${Math.round(insight.weekendShare * 100)}%`, "weekend warrior")
       return ticket("my day", WEEKDAYS[insight.top], `${Math.round(insight.topShare * 100)}% of my year`)
     }
-    case "stack": {
-      const insight = stackInsight(year, LANGUAGE_YEARS)
+    case "month": {
+      const insight = monthInsight(year.weeks)
       if (!insight) return null
-      const age = new Date().getUTCFullYear() - insight.year
-      if (age >= 25) return burst(`${age}y`, "vintage stack")
-      if (age <= 12) return burst(`${age}y`, "fresh stack")
-      return ticket("stack born", String(insight.year), `${age} years old`)
+      return insight.share >= 0.15
+        ? burst(`${Math.round(insight.share * 100)}%`, `of my year in ${MONTHS[insight.top].slice(0, 3)}`)
+        : ticket("my month", MONTHS[insight.top], `${num(insight.totals[insight.top])} contributions`)
     }
     case "timeoff": {
       const insight = timeOffInsight(year.weeks)
@@ -518,8 +516,19 @@ function slotsFor(kind: CardKind, year: ContributionYear): Slot[] {
     if (edge.right) right = CARD_WIDTH + over
     if (edge.bottom) bottom = 900 + over
     if (edge.top) top = -over
-    const size = Math.min(max, right - left - 30, bottom - top - 30)
-    if (size >= 90) slots.push({ x: (left + right) / 2, y: (top + bottom) / 2, size })
+    let size = Math.min(max, right - left - 30, bottom - top - 30)
+    // Bleed, not escape: at least two thirds of the sticker stays on the card.
+    const onCardWide = Math.min(right, CARD_WIDTH) - Math.max(left, 0) - 15
+    const onCardTall = Math.min(bottom, 900) - Math.max(top, 0) - 15
+    size = Math.min(size, onCardWide / 0.66, onCardTall / 0.66)
+    // A sliver beside a long headline isn't a place for a sticker.
+    if (size < 90 || onCardWide < 110 || onCardTall < 110) return
+    // Centre it so the overhang never passes a third of its size: the centre stays a
+    // sixth of the sticker inside every edge.
+    const inset = size * 0.16
+    const x = Math.max(inset, Math.min((left + right) / 2, CARD_WIDTH - inset))
+    const y = Math.max(inset, Math.min((top + bottom) / 2, 900 - inset))
+    slots.push({ x, y, size })
   }
   switch (kind) {
     case "year": {
@@ -550,10 +559,23 @@ function slotsFor(kind: CardKind, year: ContributionYear): Slot[] {
       add(left, left + barWidth + 24, 400, 400 + roomy.free, 190)
       break
     }
-    case "stack":
-      add(PAD + textWidth("My code was born", 112), RIGHT, 130, 470, 330, { right: true })
-      add(1260, RIGHT, 700, 900, 190, { right: true, bottom: true })
+    case "month": {
+      const insight = monthInsight(year.weeks)
+      if (!insight) break
+      const headline = `${MONTHS[insight.top]} was my month.`
+      const size = Math.min(120, Math.floor((CARD_WIDTH - PAD * 2) / (0.55 * headline.length)))
+      add(PAD + textWidth(headline, size), RIGHT, 118, 330, 230, { right: true })
+      // Above the quietest stretch of the chart, where the bars leave room.
+      const max = Math.max(...insight.totals)
+      const barWidth = (CARD_WIDTH - PAD * 2 - 16 * 11) / 12
+      const free = insight.totals.map((t) => 290 - Math.max(6, (t / max) * 290) - 30)
+      let best = 0
+      for (let m = 0; m < 11; m++) if (Math.min(free[m], free[m + 1]) > Math.min(free[best], free[best + 1])) best = m
+      const left = PAD + best * (barWidth + 16)
+      add(left, left + barWidth * 2 + 16, 392, 392 + Math.min(free[best], free[best + 1]), 200)
+      add(1200, RIGHT, 790, 900, 150, { right: true, bottom: true })
       break
+    }
     case "timeoff": {
       const insight = timeOffInsight(year.weeks)
       if (!insight) break

@@ -35,15 +35,18 @@ const pathCache = new Map<string, string>()
  * background-size: cover. One path, not a rect per dot: thousands of elements made
  * Satori slow.
  */
-function scenePath(name: BackdropName, width: number, height: number): string {
-  const key = `${name}:${width}x${height}`
+function scenePath(name: BackdropName, width: number, height: number, fit: Fit): string {
+  const key = `${name}:${width}x${height}:${fit}`
   const hit = pathCache.get(key)
   if (hit) return hit
   const rows = PIECES[name]()(MOMENT).split("\n")
   const cols = Math.max(...rows.map((row) => row.length))
-  const cell = Math.max(width / cols, height / rows.length)
+  // "cover" fills a wide card. "horizon" suits a tall canvas: the wide scene keeps its
+  // proportions, a little zoomed, and sits on the bottom edge like a landscape would,
+  // instead of being blown up until it turns to blocks.
+  const cell = fit === "cover" ? Math.max(width / cols, height / rows.length) : (width / cols) * 1.35
   const offsetX = (width - cols * cell) / 2
-  const offsetY = (height - rows.length * cell) / 2
+  const offsetY = fit === "cover" ? (height - rows.length * cell) / 2 : height - rows.length * cell
   let d = ""
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
@@ -60,6 +63,8 @@ function scenePath(name: BackdropName, width: number, height: number): string {
   return d
 }
 
+export type Fit = "cover" | "horizon"
+
 /** The backdrop layer, absolutely filling a card of `width` x `height` (logical units). */
 export function Backdrop({
   name,
@@ -68,6 +73,7 @@ export function Backdrop({
   color,
   opacity,
   u,
+  fit = "cover",
 }: {
   name: BackdropName
   width: number
@@ -75,6 +81,7 @@ export function Backdrop({
   color: string
   opacity: number
   u: (n: number) => number
+  fit?: Fit
 }) {
   return (
     <svg
@@ -83,7 +90,7 @@ export function Backdrop({
       viewBox={`0 0 ${width} ${height}`}
       style={{ position: "absolute", left: 0, top: 0, opacity }}
     >
-      <path d={scenePath(name, width, height)} fill={color} />
+      <path d={scenePath(name, width, height, fit)} fill={color} />
     </svg>
   )
 }

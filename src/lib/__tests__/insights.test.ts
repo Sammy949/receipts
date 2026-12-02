@@ -125,7 +125,7 @@ describe("comebackInsight", () => {
 
 describe("availableCards", () => {
   test("the demo year shows every card, so the sample can show off the set", () => {
-    expect(availableCards(demoYear(new Date(Date.UTC(2026, 11, 1))))).toEqual(["year", "language", "stack", "week", "timeoff", "receipt"])
+    expect(availableCards(demoYear(new Date(Date.UTC(2026, 11, 1))))).toEqual(["year", "language", "month", "week", "timeoff", "receipt"])
   })
 
   test("a quiet year still gets its main card", () => {

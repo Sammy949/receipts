@@ -405,3 +405,189 @@ export function ReceiptPaper({ year, palette, scale = 1, site }: ReceiptProps) {
     </div>
   )
 }
+
+/* ---------- Split the bill ---------- */
+
+/** A row of the split: a label and each person's value; `a`/`b` mark who came out ahead. */
+type SplitRow = { label: string; a: string; b: string; winner?: "a" | "b" }
+
+const short = (login: string) => (login.length > 11 ? `${login.slice(0, 10)}…` : login)
+
+function splitRows(a: ContributionYear, b: ContributionYear): SplitRow[] {
+  const sa = computeStats(a.weeks)
+  const sb = computeStats(b.weeks)
+  const oa = timeOffInsight(a.weeks)
+  const ob = timeOffInsight(b.weeks)
+  const la = languageInsight(a)
+  const lb = languageInsight(b)
+  const row = (label: string, x: number, y: number, unit = ""): SplitRow => ({
+    label,
+    a: `${num(x)}${unit}`,
+    b: `${num(y)}${unit}`,
+    winner: x === y ? undefined : x > y ? "a" : "b",
+  })
+  return [
+    row("Days active", sa.activeDays, sb.activeDays),
+    row("Longest run", sa.longestStreak, sb.longestStreak, "d"),
+    row("Best day", sa.bestDay?.count ?? 0, sb.bestDay?.count ?? 0),
+    row("Pull requests", a.work.pullRequests, b.work.pullRequests),
+    row("Code reviews", a.work.reviews, b.work.reviews),
+    // No winner for days off: more isn't "ahead", it's just a different year.
+    { label: "Days off GitHub", a: num(oa?.daysOff ?? 0), b: num(ob?.daysOff ?? 0) },
+    { label: "Top language", a: la?.top.name ?? "-", b: lb?.top.name ?? "-" },
+  ]
+}
+
+/**
+ * Two people's years on one receipt, item by item: who showed up more, ran longer,
+ * reviewed more. The stamp says who picks up the bill (more contributions); a tie
+ * splits it. 1600x900, same parts as the receipt card.
+ */
+export function SplitCard({
+  a,
+  b,
+  palette,
+  scale = 1,
+  site,
+}: {
+  a: ContributionYear
+  b: ContributionYear
+  palette: Palette
+  scale?: number
+  site: string
+}) {
+  const u = (n: number) => n * scale
+  const width = u(660)
+  const k = width / 540
+  const PADX = 34 * k
+  const inner = width - PADX * 2
+  const COL = 118 * k
+  const text = (size: number) => ({ ...mono, fontSize: size * k, color: INK })
+  const rows = splitRows(a, b)
+  const stamp = readableOn(palette.levels[4], PAPER, 3.2)
+  const loginA = a.profile.login
+  const loginB = b.profile.login
+  const payer = a.total === b.total ? null : a.total > b.total ? loginA : loginB
+  const season = isYear(a.period) ? a.period : "12 months"
+
+  return (
+    <div
+      style={{
+        width: u(1600),
+        height: u(900),
+        display: "flex",
+        position: "relative",
+        background: palette.canvas ?? palette.bg,
+        color: palette.fg,
+        fontFamily: "Geist",
+      }}
+    >
+      <div style={{ position: "absolute", left: u(96), top: u(150), display: "flex", flexDirection: "column", gap: u(18) }}>
+        <span style={{ fontSize: u(148), fontWeight: 500, letterSpacing: u(-6), lineHeight: 1 }}>Split</span>
+        <span
+          style={{
+            display: "flex",
+            alignItems: "center",
+            height: u(158),
+            padding: `0 ${u(50)}px ${u(9)}px`,
+            borderRadius: u(148),
+            background: palette.accent,
+            color: palette.onAccent,
+            fontSize: u(148),
+            fontWeight: 500,
+            letterSpacing: u(-6),
+          }}
+        >
+          the bill
+        </span>
+      </div>
+      <div style={{ position: "absolute", left: u(96), bottom: u(84), display: "flex", flexDirection: "column", gap: u(10) }}>
+        <span style={{ ...mono, fontSize: u(22), color: palette.fg }}>{`@${loginA} × @${loginB}`}</span>
+        <span style={{ fontSize: u(22), color: palette.muted }}>{`Our ${season} on GitHub, itemised side by side.`}</span>
+      </div>
+
+      <div style={{ position: "absolute", right: u(100), top: u(-6), display: "flex", transform: "rotate(-1.5deg)" }}>
+        <Lift u={u} palette={palette} />
+        <div style={{ display: "flex", flexDirection: "column", width }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              position: "relative",
+              width,
+              padding: `${44 * k}px ${PADX}px ${26 * k}px`,
+              background: PAPER,
+              color: INK,
+            }}
+          >
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 * k }}>
+              <span style={{ ...text(24), letterSpacing: 7 * k }}>RECEIPTS</span>
+              <span style={{ ...text(13), color: FAINT, letterSpacing: 1.5 * k }}>{`SPLIT THE BILL · ${season.toUpperCase()}`}</span>
+            </div>
+            <Dashes k={k} />
+            <div style={{ display: "flex", ...text(15) }}>
+              <span style={{ flex: 1 }}>ITEM</span>
+              <span style={{ width: COL, display: "flex", justifyContent: "flex-end" }}>{`@${short(loginA)}`.toUpperCase()}</span>
+              <span style={{ width: COL, display: "flex", justifyContent: "flex-end" }}>{`@${short(loginB)}`.toUpperCase()}</span>
+            </div>
+            <Dashes k={k} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 9 * k }}>
+              {rows.map((row) => {
+                const label = row.label.toUpperCase()
+                const dots = Math.max(2, ROW_COLUMNS(inner - COL * 2, 16 * k) - label.length - 2)
+                const cell = (value: string, mine: boolean) => (
+                  <span style={{ width: COL, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 6 * k }}>
+                    {/* The side that came out ahead on this line gets the accent dot. */}
+                    {mine ? <span style={{ width: 7 * k, height: 7 * k, borderRadius: 4 * k, background: stamp }} /> : null}
+                    <span>{value.toUpperCase().slice(0, 11)}</span>
+                  </span>
+                )
+                return (
+                  <div key={row.label} style={{ display: "flex", alignItems: "center", whiteSpace: "pre", ...text(16) }}>
+                    <span>{label}</span>
+                    <span style={{ flex: 1, color: FAINT }}>{` ${".".repeat(dots)}`}</span>
+                    {cell(row.a, row.winner === "a")}
+                    {cell(row.b, row.winner === "b")}
+                  </div>
+                )
+              })}
+            </div>
+            <Dashes k={k} double />
+            <div style={{ display: "flex", alignItems: "flex-end", position: "relative" }}>
+              <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 2 * k }}>
+                <span style={{ ...text(22), letterSpacing: 2 * k }}>TOTAL</span>
+                <span style={{ ...text(12), color: FAINT }}>CONTRIBUTIONS</span>
+              </div>
+              <span style={{ ...text(28), width: COL, display: "flex", justifyContent: "flex-end" }}>{num(a.total)}</span>
+              <span style={{ ...text(28), width: COL, display: "flex", justifyContent: "flex-end" }}>{num(b.total)}</span>
+              <div
+                style={{
+                  position: "absolute",
+                  left: inner * 0.22,
+                  top: -30 * k,
+                  display: "flex",
+                  padding: `${4 * k}px ${12 * k}px`,
+                  border: `${3.5 * k}px solid ${stamp}`,
+                  borderRadius: 7 * k,
+                  color: stamp,
+                  ...mono,
+                  fontSize: 17 * k,
+                  letterSpacing: 2.5 * k,
+                  transform: "rotate(-9deg)",
+                  opacity: 0.88,
+                }}
+              >
+                {payer ? `@${payer.length > 8 ? `${payer.slice(0, 7)}…` : payer} PAYS`.toUpperCase() : "SPLIT 50/50"}
+              </div>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 26 * k, gap: 6 * k }}>
+              <span style={{ ...text(16), letterSpacing: 4 * k }}>THANK YOU FOR SHIPPING</span>
+              <span style={{ ...text(12), color: FAINT }}>{`${site}/${loginA}/vs/${loginB}`.toUpperCase()}</span>
+            </div>
+          </div>
+          <Teeth width={width} k={k} />
+        </div>
+      </div>
+    </div>
+  )
+}

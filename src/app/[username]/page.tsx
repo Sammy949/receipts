@@ -87,6 +87,7 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
       autoplayOnArrival={query.get("card") === null && query.get("period") === null}
       years={yearsSince(result.year.joined)}
       caption={suggestCaption(result.year, link)}
+      opener={{ name: result.year.profile.name, avatarUrl: result.year.profile.avatarUrl, total: result.year.total }}
       isDemo={result.source === "fixture"}
     />
   )

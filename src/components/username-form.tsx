@@ -28,6 +28,13 @@ export function UsernameForm({ defaultValue = "", autoFocus, submitLabel = "Prin
       return
     }
     setError(null)
+    // Remember who typed their own name, so the studio can greet them by it (and not
+    // greet everyone who opens a shared link as if they were that person).
+    try {
+      window.sessionStorage.setItem("receipts:greet", login.toLowerCase())
+    } catch {
+      // Storage blocked: the studio uses its neutral opener.
+    }
     startTransition(() => router.push(`/${login}`))
   }
 

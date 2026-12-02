@@ -138,44 +138,40 @@ export function comebackInsight(weeks: ContributionWeek[]): ComebackInsight | nu
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const
 
-/* ---------- Stack birth year ---------- */
+/* ---------- My month ---------- */
 
-/** Share of language-tagged commits that must have a known year before we name one. */
-export const STACK_MIN_COVERAGE = 0.7
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const
+export const MONTH_MIN_ACTIVE_DAYS = 30
 
-export type StackInsight = {
-  /** Commit-weighted average first-appeared year, rounded. */
-  year: number
-  /** Languages with a known year, largest share first (top six). */
-  points: { name: string; year: number; share: number }[]
-  oldest: { name: string; year: number }
-  newest: { name: string; year: number }
-  counted: number
+export type MonthInsight = {
+  /** Contributions in each calendar month that falls in the period, Jan to Dec. */
+  totals: number[]
+  /** Month index (0 = January) with the most contributions. */
+  top: number
+  /** Days in that month. */
+  days: number
+  /** Its share of everything in the period. */
+  share: number
 }
 
 /**
- * "Your code was born in 1997": the average year your languages first appeared,
- * weighted by how much of your public work each one was. Same base as the language
- * card, so it hides under the same threshold, and also when too much of the work is
- * in languages without a sourced year.
+ * "August was my month": the busiest calendar month. Hidden for quiet years, where one
+ * busy week would decide it. In the rolling view months repeat across the year boundary,
+ * so the same month from two years is summed (it's still "my month").
  */
-export function stackInsight(year: ContributionYear, years: Record<string, number>): StackInsight | null {
-  const language = languageInsight(year)
-  if (!language) return null
-  const known = year.work.languages.filter((l) => years[l.name] !== undefined)
-  const knownCommits = known.reduce((sum, l) => sum + l.commits, 0)
-  if (knownCommits / language.counted < STACK_MIN_COVERAGE) return null
-
-  const average = known.reduce((sum, l) => sum + years[l.name] * l.commits, 0) / knownCommits
-  const points = known.slice(0, 6).map((l) => ({ name: l.name, year: years[l.name], share: l.commits / knownCommits }))
-  const byYear = [...points].sort((a, b) => a.year - b.year)
-  return {
-    year: Math.round(average),
-    points,
-    oldest: byYear[0],
-    newest: byYear.at(-1)!,
-    counted: knownCommits,
+export function monthInsight(weeks: ContributionWeek[]): MonthInsight | null {
+  const days = flattenDays(weeks)
+  if (days.filter((d) => d.count > 0).length < MONTH_MIN_ACTIVE_DAYS) return null
+  const totals = Array<number>(12).fill(0)
+  let sum = 0
+  let topYear = new Date().getUTCFullYear()
+  for (const day of days) {
+    totals[Number(day.date.slice(5, 7)) - 1] += day.count
+    sum += day.count
   }
+  const top = totals.indexOf(Math.max(...totals))
+  for (const day of days) if (Number(day.date.slice(5, 7)) - 1 === top) topYear = Number(day.date.slice(0, 4))
+  return { totals, top, days: new Date(Date.UTC(topYear, top + 1, 0)).getUTCDate(), share: sum ? totals[top] / sum : 0 }
 }
 
 /* ---------- Time off ---------- */

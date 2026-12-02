@@ -1,12 +1,12 @@
 /** Card names, safe to import from client components (no renderer code). */
 /** Story order: the receipt is the finale, so autoplay ends there. */
-export const CARD_KINDS = ["year", "language", "stack", "week", "timeoff", "receipt"] as const
+export const CARD_KINDS = ["year", "language", "month", "week", "timeoff", "receipt"] as const
 export type CardKind = (typeof CARD_KINDS)[number]
 
 export const CARD_LABELS: Record<CardKind, string> = {
   year: "Year",
   language: "Top language",
-  stack: "Stack birth year",
+  month: "My month",
   week: "Week",
   timeoff: "Time off",
   receipt: "Receipt",

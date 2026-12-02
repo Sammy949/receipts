@@ -1,8 +1,7 @@
 /**
- * The slideshow's soundtrack: "New Shoes" by Holizna, from the Happy Lo-Fi collection,
- * released CC0 (public domain) on OpenGameArt. No attribution is required and nothing
- * stops someone posting a screen recording of their cards with it; the credit in the
- * studio is a courtesy.
+ * The slideshow's soundtrack: "Chill lofi inspired" by omfgdude, released CC0 (public
+ * domain) on OpenGameArt. No attribution is required and nothing stops someone posting
+ * a screen recording of their cards with it; the credit in the studio is a courtesy.
  *
  * The file only loads after the first tap, click or key press (browsers keep audio
  * locked until one anyway), so a visitor who never interacts never downloads it. It
@@ -11,11 +10,11 @@
  */
 
 export const TRACK = {
-  src: "/music/new-shoes.mp3",
-  title: "New Shoes",
-  artist: "Holizna",
+  src: "/music/chill-lofi.mp3",
+  title: "Chill lofi inspired",
+  artist: "omfgdude",
   licence: "CC0",
-  source: "https://opengameart.org/content/happy-lo-fi-lofi-collection",
+  source: "https://opengameart.org/content/chill-lofi-inspired",
 }
 
 export type Music = {

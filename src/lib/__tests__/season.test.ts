@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { receiptRows } from "../card/receipt-card"
 import { demoYear } from "../contributions/fixture"
-import { stackInsight, timeOffInsight } from "../contributions/insights"
-import { LANGUAGE_YEARS } from "../contributions/language-years"
+import { monthInsight, timeOffInsight } from "../contributions/insights"
 import { defaultPeriod, parsePeriod, periodRange } from "../contributions/period"
 import { computeStats, flattenDays, markFuture } from "../contributions/stats"
 import type { ContributionWeek, ContributionYear, WorkMix } from "../contributions/types"
@@ -69,46 +68,22 @@ describe("future days", () => {
   })
 })
 
-describe("stackInsight", () => {
-  test("averages first-appeared years weighted by use", () => {
-    const year = yearWith({
-      publicCommits: 100,
-      languages: [
-        { name: "C", commits: 50 }, // 1972
-        { name: "TypeScript", commits: 50 }, // 2012
-      ],
+describe("monthInsight", () => {
+  test("finds the busiest calendar month, its length and share", () => {
+    // From Jan 4: 1 a day, but every day in March gets 5.
+    const counts = Array.from({ length: 120 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 0, 4) + i * 86_400_000)
+      return date.getUTCMonth() === 2 ? 5 : 1
     })
-    const insight = stackInsight(year, LANGUAGE_YEARS)!
-    expect(insight.year).toBe(1992)
-    expect(insight.oldest).toMatchObject({ name: "C", year: 1972 })
-    expect(insight.newest).toMatchObject({ name: "TypeScript", year: 2012 })
+    const insight = monthInsight(weeksFrom(counts))!
+    expect(insight.top).toBe(2)
+    expect(insight.days).toBe(31)
+    expect(insight.totals[2]).toBe(155)
+    expect(insight.share).toBeCloseTo(155 / insight.totals.reduce((a, b) => a + b, 0))
   })
 
-  test("languages without a sourced year are left out, not guessed", () => {
-    const year = yearWith({
-      publicCommits: 100,
-      languages: [
-        { name: "Go", commits: 80 },
-        { name: "Jupyter Notebook", commits: 20 },
-      ],
-    })
-    expect(stackInsight(year, LANGUAGE_YEARS)?.year).toBe(2009)
-  })
-
-  test("hidden when too much of the work has no known year", () => {
-    const year = yearWith({
-      publicCommits: 100,
-      languages: [
-        { name: "Jupyter Notebook", commits: 60 },
-        { name: "Python", commits: 40 },
-      ],
-    })
-    expect(stackInsight(year, LANGUAGE_YEARS)).toBeNull()
-  })
-
-  test("Rust counts from its public release, not its 2006 start", () => {
-    expect(LANGUAGE_YEARS.Rust).toBe(2012)
-    expect(LANGUAGE_YEARS.Ruby).toBe(1995)
+  test("hidden for quiet years", () => {
+    expect(monthInsight(weeksFrom(Array<number>(29).fill(1)))).toBeNull()
   })
 })
 
