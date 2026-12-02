@@ -13,8 +13,10 @@ import {
   Play,
   Shuffle,
   Smartphone,
+  Users,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -99,6 +101,10 @@ export function CardStudio({
   /** When the first gesture unlocked audio; a press on the speaker in that moment means "start". */
   const unlockedAt = useRef(0)
   const [bundling, setBundling] = useState(false)
+  /** Which single download is being prepared or was just saved, for the button's feedback. */
+  const [saving, setSaving] = useState<{ which: "card" | "story"; state: "busy" | "done" } | null>(null)
+  /** Downloads already under way, by URL: hovering a button starts one, the click reuses it. */
+  const warming = useRef(new Map<string, Promise<Blob>>())
   const music = useRef<Music | null>(null)
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const longPressed = useRef(false)
@@ -256,9 +262,51 @@ export function CardStudio({
     }
   }
 
+  /** Start rendering a download before the click lands (hover, focus, touch), once per URL. */
+  function warm(url: string) {
+    let job = warming.current.get(url)
+    if (!job) {
+      job = fetch(url).then((response) => {
+        if (!response.ok) throw new Error(String(response.status))
+        return response.blob()
+      })
+      // A failed warm-up shouldn't stick: the click tries again.
+      job.catch(() => warming.current.delete(url))
+      warming.current.set(url, job)
+    }
+    return job
+  }
+
+  /**
+   * Save one image with feedback: the button says it's preparing straight away (a 2x
+   * render takes a moment), then says saved. Uses the warm-up if hovering started one.
+   */
+  async function save(which: "card" | "story", url: string, filename: string) {
+    if (saving?.state === "busy") return
+    stopAutoplay()
+    setSaving({ which, state: "busy" })
+    try {
+      const blob = await warm(url)
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(blob)
+      link.download = filename
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      track("card-download", { demo: isDemo, card: active, format: which })
+      setSaving({ which, state: "done" })
+      setTimeout(() => setSaving((current) => (current?.state === "done" ? null : current)), 1800)
+    } catch {
+      warming.current.delete(url)
+      setSaving(null)
+      toast.error("Couldn't save that card. Try again.")
+    }
+  }
+
   // Press and hold on a touch screen: the phone's version of a right-click.
   const holdForAll = {
     onPointerDown: (event: React.PointerEvent) => {
+      // A touch has no hover, so the press itself starts preparing the file.
+      void warm(downloadHref).catch(() => {})
       if (event.pointerType !== "touch") return
       longPressed.current = false
       pressTimer.current = setTimeout(() => {
@@ -412,8 +460,11 @@ export function CardStudio({
         <h1 className="text-[28px] leading-tight font-medium tracking-tight sm:text-4xl">
           <SeasonTitle period={options.period} owner={login} />
         </h1>
-        {/* The handle is in the title now; only the demo needs a note. */}
-        {isDemo ? <p className="text-sm text-muted-foreground">Sample data, so you can see how it works.</p> : null}
+        {/* Split the bill sits up here, in view from the start; the demo also gets its note. */}
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {isDemo ? <p className="text-sm text-muted-foreground">Sample data, so you can see how it works.</p> : null}
+          <SplitWith login={login} />
+        </div>
       </div>
 
       {/* One slide per card. Swipe on touch, scroll sideways on a trackpad, or use the dots. */}
@@ -731,19 +782,33 @@ export function CardStudio({
                 href={downloadHref}
                 download={`receipts-${login}${active === "year" ? "" : `-${active}`}.png`}
                 onClick={(event) => {
+                  event.preventDefault()
                   // A long press already fetched them all; don't also save this one.
                   if (longPressed.current) {
-                    event.preventDefault()
                     longPressed.current = false
                     return
                   }
-                  stopAutoplay()
-                  track("card-download", { demo: isDemo, card: active })
+                  void save("card", downloadHref, `receipts-${login}${active === "year" ? "" : `-${active}`}.png`)
                 }}
+                onPointerEnter={() => warm(downloadHref)}
+                onFocus={() => warm(downloadHref)}
+                aria-busy={saving?.which === "card" && saving.state === "busy"}
                 {...holdForAll}
               >
-                {bundling ? <Loader2 className="animate-spin" /> : <Download />}
-                {bundling ? "Getting all…" : "Download PNG"}
+                {bundling || (saving?.which === "card" && saving.state === "busy") ? (
+                  <Loader2 className="animate-spin" />
+                ) : saving?.which === "card" ? (
+                  <Check />
+                ) : (
+                  <Download />
+                )}
+                {bundling
+                  ? "Getting all…"
+                  : saving?.which === "card"
+                    ? saving.state === "busy"
+                      ? "Preparing…"
+                      : "Saved"
+                    : "Download PNG"}
               </a>
             </Button>
             {hasStoryFormat(active) ? (
@@ -751,13 +816,16 @@ export function CardStudio({
                 <a
                   href={storyHref}
                   download={`receipts-${login}-${active}-story.png`}
-                  onClick={() => {
-                    stopAutoplay()
-                    track("card-download", { demo: isDemo, card: active, format: "story" })
+                  onClick={(event) => {
+                    event.preventDefault()
+                    void save("story", storyHref, `receipts-${login}-${active}-story.png`)
                   }}
+                  onPointerEnter={() => warm(storyHref)}
+                  onFocus={() => warm(storyHref)}
+                  aria-busy={saving?.which === "story" && saving.state === "busy"}
                 >
-                  <Smartphone />
-                  For Stories
+                  {saving?.which === "story" ? saving.state === "busy" ? <Loader2 className="animate-spin" /> : <Check /> : <Smartphone />}
+                  {saving?.which === "story" ? (saving.state === "busy" ? "Preparing…" : "Saved") : "For Stories"}
                 </a>
               </Button>
             ) : null}
@@ -768,14 +836,6 @@ export function CardStudio({
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Right-click Download, or press and hold on a phone, for all {cards.length} cards at once.
-          </p>
-          <SplitWith login={login} />
-          <p className="mt-1 text-xs text-muted-foreground">
-            Music: {TRACK.title} by{" "}
-            <a href={TRACK.source} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
-              {TRACK.artist}
-            </a>{" "}
-            ({TRACK.licence})
           </p>
           <div className="mt-5 flex items-center justify-between gap-4">
             <h3 id="caption-heading" className="text-sm text-muted-foreground">
@@ -1017,47 +1077,71 @@ function Opener({
 }
 
 /**
- * "Split the bill": put this year next to a friend's on one receipt. Goes to
- * /<this>/vs/<friend>, which checks the friend exists before showing anything.
+ * "Split the bill": put this year next to a friend's on one receipt. A button by the
+ * title that opens into a username field in place; Enter goes to /<this>/vs/<friend>,
+ * Escape closes it. That page checks the friend exists before showing anything.
  */
 function SplitWith({ login }: { login: string }) {
   const router = useRouter()
+  const [open, setOpen] = useState(false)
   const [friend, setFriend] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [going, setGoing] = useState(false)
+
+  if (!open) {
+    return (
+      <Button variant="outline" className="h-9 px-3" onClick={() => setOpen(true)}>
+        <Users />
+        Split the bill
+      </Button>
+    )
+  }
   return (
     <form
-      className="mt-4 flex flex-wrap items-center gap-2"
+      className="flex flex-col items-end gap-1"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setOpen(false)
+      }}
       onSubmit={(event) => {
         event.preventDefault()
         const other = normaliseUsername(friend)
         if (!other) return setError(friend.trim() ? "That isn't a valid GitHub username." : "Type a friend's username.")
         if (other.toLowerCase() === login.toLowerCase()) return setError("Pick someone else to split with.")
+        setGoing(true)
         router.push(`/${login}/vs/${other}`)
       }}
     >
-      <label htmlFor="split-with" className="text-sm text-muted-foreground">
-        Split the bill with
-      </label>
-      <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-background/60 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
-        <span className="font-mono text-sm text-muted-foreground select-none">@</span>
-        <input
-          id="split-with"
-          value={friend}
-          onChange={(event) => {
-            setFriend(event.target.value)
-            setError(null)
-          }}
-          placeholder="username"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm outline-none placeholder:text-muted-foreground/60"
-        />
+      <div className="flex items-center gap-2">
+        <div className="flex h-9 w-48 items-center rounded-md border border-input bg-card pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+          <span className="font-mono text-sm text-muted-foreground select-none">@</span>
+          <input
+            aria-label="Friend's GitHub username"
+            value={friend}
+            onChange={(event) => {
+              setFriend(event.target.value)
+              setError(null)
+            }}
+            placeholder="friend"
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm outline-none placeholder:text-muted-foreground/60"
+          />
+        </div>
+        <Button type="submit" className="h-9 px-3" disabled={going}>
+          {going ? <Loader2 className="animate-spin" /> : null}
+          {going ? "Splitting…" : "Split"}
+        </Button>
+        <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground" aria-label="Close" onClick={() => setOpen(false)}>
+          <X />
+        </Button>
       </div>
-      <Button type="submit" variant="outline" className="h-9 px-3">
-        Split
-      </Button>
-      {error ? <p role="alert" className="w-full text-xs text-destructive">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </form>
   )
 }
