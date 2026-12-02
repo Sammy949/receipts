@@ -306,15 +306,20 @@ export function CardStudio({
       </div>
 
       {cards.length > 1 ? (
-        <div className="mt-3 flex items-center justify-between gap-4">
+        <div className="mt-3 flex items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
+          {/* Three even columns from tablet up: the card's name, the count in the middle, the
+              controls. A phone is too narrow for that, so the count sits beside the name. */}
           <p className="text-sm" aria-live={autoplay === "playing" ? "off" : "polite"}>
             {CARD_LABELS[active]}
-            <span className="ml-2 font-mono text-muted-foreground">
-              {cards.indexOf(active) + 1} of {cards.length}
+            <span className="sr-only">
+              , {cards.indexOf(active) + 1} of {cards.length}
             </span>
           </p>
+          <p aria-hidden className="font-mono text-sm text-muted-foreground tabular-nums">
+            {cards.indexOf(active) + 1} of {cards.length}
+          </p>
 
-          <div data-carousel-nav className="flex items-center gap-1">
+          <div data-carousel-nav className="ml-auto flex items-center gap-1 sm:ml-0 sm:justify-self-end">
             <div role="group" aria-label="Choose a card" className="flex items-center" onKeyDown={onDotKey}>
               {cards.map((kind) => {
                 const isActive = kind === active
@@ -496,14 +501,14 @@ export function CardStudio({
                   if (value) updateOptions((current) => ({ ...current, backdrop: value === NONE ? null : (value as BackdropName) }))
                 }}
                 aria-label="Card backdrop"
-                spacing={0}
-                className="flex-wrap"
+                spacing={2}
+                className="grid w-full grid-cols-3 sm:grid-cols-6"
               >
-                <ToggleGroupItem value={NONE} className={THEME_ITEM}>
+                <ToggleGroupItem value={NONE} className={cn(THEME_ITEM, "w-full px-2")}>
                   None
                 </ToggleGroupItem>
                 {BACKDROP_NAMES.map((name) => (
-                  <ToggleGroupItem key={name} value={name} className={THEME_ITEM}>
+                  <ToggleGroupItem key={name} value={name} className={cn(THEME_ITEM, "w-full px-2")}>
                     {BACKDROP_LABELS[name]}
                   </ToggleGroupItem>
                 ))}
