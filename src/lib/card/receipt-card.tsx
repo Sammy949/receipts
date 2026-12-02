@@ -371,19 +371,20 @@ export function ReceiptStory({ year, palette, scale = 1, site }: ReceiptProps) {
         fontFamily: "Geist",
       }}
     >
-      <div style={{ display: "flex", width: u(STORY_WIDTH - 192), marginTop: u(104) }}>
-        <Title period={year.period} palette={palette} size={u(124)} />
+      {/* Kept between the Stories overlays: title from about 200px, the QR above 1670px. */}
+      <div style={{ display: "flex", width: u(STORY_WIDTH - 192), marginTop: u(250) }}>
+        <Title period={year.period} palette={palette} size={u(104)} />
       </div>
       <div
         style={{
           display: "flex",
-          marginTop: u(48),
+          marginTop: u(40),
           transform: "rotate(-1.5deg)",
           position: "relative",
         }}
       >
         <Lift u={u} palette={palette} />
-        <Paper year={year} palette={palette} rows={rows} width={u(720)} site={site} tornTop />
+        <Paper year={year} palette={palette} rows={rows} width={u(620)} site={site} tornTop />
       </div>
     </div>
   )

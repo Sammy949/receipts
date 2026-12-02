@@ -16,8 +16,8 @@ export function parseCardKind(value: string | null): CardKind {
   return CARD_KINDS.find((kind) => kind === value) ?? "year"
 }
 
-/** Only the receipt has a tall version, for Stories. */
-export const hasStoryFormat = (kind: CardKind) => kind === "receipt"
+/** Every card has a 9:16 version for Stories; only the receipt also has the paper alone. */
+export const hasStoryFormat = (kind: CardKind) => CARD_KINDS.includes(kind)
 
 /** Appends `card=` to a card query string, leaving it out for the main card. */
 export function withCard(query: string, kind: CardKind): string {
