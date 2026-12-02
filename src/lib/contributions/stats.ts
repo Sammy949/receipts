@@ -8,8 +8,17 @@ export type YearStats = {
   lastDate: string | null
 }
 
+/** Every day that has happened, in order. Future days of a calendar year are left out. */
 export function flattenDays(weeks: ContributionWeek[]): ContributionDay[] {
-  return weeks.flatMap((week) => week.days)
+  return weeks.flatMap((week) => week.days).filter((day) => !day.future)
+}
+
+/** Marks days after `today` (UTC) as future. Done outside the cache so it stays current. */
+export function markFuture(weeks: ContributionWeek[], today: Date = new Date()): ContributionWeek[] {
+  const cutoff = today.toISOString().slice(0, 10)
+  return weeks.map((week) => ({
+    days: week.days.map((day) => (day.date > cutoff ? { ...day, future: true as const } : day)),
+  }))
 }
 
 export function computeStats(weeks: ContributionWeek[]): YearStats {
