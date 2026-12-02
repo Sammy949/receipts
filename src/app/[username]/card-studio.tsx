@@ -514,11 +514,11 @@ export function CardStudio({
                 Stickers
               </span>
               <div className="flex items-center gap-2">
-                {options.stickers ? (
+                {options.stickers !== 0 ? (
                   <Button
                     variant="ghost"
                     className="h-9 px-3 text-muted-foreground hover:text-foreground"
-                    onClick={() => updateOptions((current) => ({ ...current, stickers: newSeed(current.stickers) }))}
+                    onClick={() => updateOptions((current) => ({ ...current, stickers: newSeed(current.stickers ?? 0) }))}
                   >
                     <Shuffle />
                     Shuffle
@@ -527,9 +527,10 @@ export function CardStudio({
                 <ToggleGroup
                   type="single"
                   variant="outline"
-                  value={options.stickers ? "on" : "off"}
+                  value={options.stickers !== 0 ? "on" : "off"}
                   onValueChange={(value) => {
-                    if (value) updateOptions((current) => ({ ...current, stickers: value === "on" ? newSeed(0) : 0 }))
+                    // On goes back to this person's own arrangement; Shuffle picks another.
+                    if (value) updateOptions((current) => ({ ...current, stickers: value === "on" ? null : 0 }))
                   }}
                   aria-label="Stickers"
                   spacing={0}

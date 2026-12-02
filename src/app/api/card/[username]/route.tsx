@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og"
 
 import { CARD_HEIGHT, CARD_WIDTH } from "@/lib/card/card"
 import { cardFonts } from "@/lib/card/fonts"
-import { parseCardOptions } from "@/lib/card/options"
+import { parseCardOptions, stickerSeed } from "@/lib/card/options"
 import { PAPER_HEIGHT, PAPER_WIDTH, STORY_HEIGHT, STORY_WIDTH } from "@/lib/card/receipt-card"
 import { hasStoryFormat } from "@/lib/card/kinds"
 import { parseCardKind, renderCard } from "@/lib/card/set"
@@ -33,7 +33,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
     site: url.host,
     format: story ? "story" : paper ? "paper" : "card",
     backdrop,
-    stickers,
+    stickers: stickerSeed(stickers, login),
   })
   // This year doesn't have enough in it for that card: say so rather than draw an empty one.
   if (!element) return new Response("Not enough activity for this card", { status: 404 })

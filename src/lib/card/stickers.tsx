@@ -58,7 +58,7 @@ function Gloss({ k, radius }: { k: number; radius: number }) {
  * colour and the flap shows the sticker's pale backing.
  */
 function Peel({ k, bg }: { k: number; bg: string }) {
-  const s = 22 * k
+  const s = 30 * k
   return (
     <svg width={s} height={s} viewBox="0 0 22 22" style={{ position: "absolute", right: 0, bottom: 0 }}>
       <defs>
@@ -68,7 +68,7 @@ function Peel({ k, bg }: { k: number; bg: string }) {
         </linearGradient>
       </defs>
       <path d="M22 0V22H0Z" fill={bg} />
-      <path d="M0 22L22 0L4 4Z" fill="rgba(0,0,0,0.25)" transform="translate(1.5 1.5)" />
+      <path d="M0 22L22 0L4 4Z" fill="rgba(0,0,0,0.38)" transform="translate(2 2)" />
       <path d="M0 22L22 0L4 4Z" fill="url(#peel-back)" />
     </svg>
   )
