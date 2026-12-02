@@ -77,3 +77,29 @@
     @apply font-sans;
   }
 }
+
+/*
+ * Scrollbars: 8px, a rounded thumb in the border colour. The track is transparent rather
+ * than the page background, so a scroller on another surface doesn't get a strip down its side.
+ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--input);
+}
+/* Firefox has no ::-webkit-scrollbar; the standard properties get it close. Chrome would let these override the rules above, so only where those don't apply. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
