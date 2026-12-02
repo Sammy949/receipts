@@ -1,6 +1,7 @@
 "use client"
 
-import { Check, Copy, Download, Link2, Pause, Play, Shuffle, Smartphone } from "lucide-react"
+import { zipSync } from "fflate"
+import { Check, Copy, Download, Link2, Loader2, Pause, Play, Shuffle, Smartphone, Volume2, VolumeX } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -13,6 +14,7 @@ import { BACKDROP_LABELS, BACKDROP_NAMES, type BackdropName } from "@/lib/card/b
 import { CARD_LABELS, hasStoryFormat, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
+import { createMusic, type Music } from "@/lib/music"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
 import { cn } from "@/lib/utils"
 
@@ -69,6 +71,13 @@ export function CardStudio({
   const [hovering, setHovering] = useState(false)
   const [focused, setFocused] = useState(false)
   const [tabHidden, setTabHidden] = useState(false)
+  const [sound, setSound] = useState(false)
+  const [bundling, setBundling] = useState(false)
+  const music = useRef<Music | null>(null)
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const longPressed = useRef(false)
+  /** Set synchronously, so a long press and the context menu it also fires can't both start a bundle. */
+  const bundlingNow = useRef(false)
   const trackRef = useRef<HTMLDivElement>(null)
   const running = autoplay === "playing" && !hovering && !focused && !tabHidden
 
@@ -116,6 +125,83 @@ export function CardStudio({
   }, [])
 
   const stopAutoplay = () => setAutoplay("off")
+
+  // The music follows the slideshow: it plays while the cards move and fades out when
+  // they stop, pause, or the tab is hidden.
+  useEffect(() => {
+    music.current?.setPlaying(sound && running)
+  }, [sound, running])
+  useEffect(() => () => music.current?.dispose(), [])
+
+  /** Sound on is a tap, which is what browsers need before they'll play audio. */
+  function toggleSound() {
+    if (sound) return setSound(false)
+    music.current ??= createMusic()
+    setSound(true)
+    // Turning sound on with the slideshow stopped starts it again: music needs motion.
+    if (autoplay !== "playing" && cards.length > 1) setAutoplay("playing")
+  }
+
+  /**
+   * Every card at once, at download quality: shared straight to the phone's share sheet
+   * when it can take files (so they go to Instagram or Photos in one go), a zip otherwise.
+   */
+  async function downloadAll() {
+    if (bundlingNow.current) return
+    bundlingNow.current = true
+    stopAutoplay()
+    setBundling(true)
+    try {
+      const files = await Promise.all(
+        cards.map(async (kind) => {
+          const url = `/api/card/${login}${withCard(query, kind)}`
+          const response = await fetch(`${url}${url.includes("?") ? "&" : "?"}download=1`)
+          if (!response.ok) throw new Error(`${kind}: ${response.status}`)
+          const name = `receipts-${login}${kind === "year" ? "" : `-${kind}`}.png`
+          return new File([await response.blob()], name, { type: "image/png" })
+        }),
+      )
+      const touch = window.matchMedia("(pointer: coarse)").matches
+      if (touch && navigator.canShare?.({ files })) {
+        await navigator.share({ files, title: `@${login}'s receipt` })
+      } else {
+        const entries: Record<string, Uint8Array> = {}
+        for (const file of files) entries[file.name] = new Uint8Array(await file.arrayBuffer())
+        const zip = new Blob([zipSync(entries, { level: 0 }) as BlobPart], { type: "application/zip" })
+        const link = document.createElement("a")
+        link.href = URL.createObjectURL(zip)
+        link.download = `receipts-${login}-all.zip`
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      }
+      track("card-download", { demo: isDemo, card: "all", count: files.length })
+      toast.success(`All ${files.length} cards`)
+    } catch (error) {
+      // Closing the share sheet isn't a failure.
+      if (!(error instanceof DOMException && error.name === "AbortError")) toast.error("Couldn't get every card. Try again.")
+    } finally {
+      bundlingNow.current = false
+      setBundling(false)
+    }
+  }
+
+  // Press and hold on a touch screen: the phone's version of a right-click.
+  const holdForAll = {
+    onPointerDown: (event: React.PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      longPressed.current = false
+      pressTimer.current = setTimeout(() => {
+        longPressed.current = true
+        void downloadAll()
+      }, 550)
+    },
+    onPointerUp: () => pressTimer.current && clearTimeout(pressTimer.current),
+    onPointerLeave: () => pressTimer.current && clearTimeout(pressTimer.current),
+    onContextMenu: (event: React.MouseEvent) => {
+      event.preventDefault()
+      void downloadAll()
+    },
+  }
 
   // Changing colour or background (by keyboard too) counts as taking over, like a press.
   function updateOptions(change: (current: CardOptions) => CardOptions) {
@@ -361,6 +447,16 @@ export function CardStudio({
             >
               {autoplay === "playing" ? <Pause /> : <Play />}
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("size-9 hover:text-foreground", sound ? "text-foreground" : "text-muted-foreground")}
+              aria-label={sound ? "Turn music off" : "Turn music on"}
+              aria-pressed={sound}
+              onClick={toggleSound}
+            >
+              {sound ? <Volume2 /> : <VolumeX />}
+            </Button>
           </div>
         </div>
       ) : null}
@@ -557,21 +653,24 @@ export function CardStudio({
             Share
           </h2>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button variant="ghost" className="h-10 px-3 text-[15px]" onClick={() => copy("link")}>
-              {copied === "link" ? <Check /> : <Link2 />}
-              Copy link
-            </Button>
             <Button asChild className="h-10 px-4 text-[15px]">
               <a
                 href={downloadHref}
                 download={`receipts-${login}${active === "year" ? "" : `-${active}`}.png`}
-                onClick={() => {
+                onClick={(event) => {
+                  // A long press already fetched them all; don't also save this one.
+                  if (longPressed.current) {
+                    event.preventDefault()
+                    longPressed.current = false
+                    return
+                  }
                   stopAutoplay()
                   track("card-download", { demo: isDemo, card: active })
                 }}
+                {...holdForAll}
               >
-                <Download />
-                Download PNG
+                {bundling ? <Loader2 className="animate-spin" /> : <Download />}
+                {bundling ? "Getting all…" : "Download PNG"}
               </a>
             </Button>
             {hasStoryFormat(active) ? (
@@ -589,7 +688,14 @@ export function CardStudio({
                 </a>
               </Button>
             ) : null}
+            <Button variant="ghost" className="h-10 px-3 text-[15px]" onClick={() => copy("link")}>
+              {copied === "link" ? <Check /> : <Link2 />}
+              Copy link
+            </Button>
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Right-click Download, or press and hold on a phone, for all {cards.length} cards at once.
+          </p>
           <div className="mt-5 flex items-center justify-between gap-4">
             <h3 id="caption-heading" className="text-sm text-muted-foreground">
               A caption, if you want one
