@@ -11,13 +11,16 @@ describe("card options: backdrop and stickers", () => {
     expect(cardQuery(options)).toContain("stickers=42")
   })
 
-  test("off by default, and unknown or junk values are ignored", () => {
+  test("Earthrise by default, none on request, junk falls back to the default", () => {
     const plain = parseCardOptions(new URLSearchParams(""))
-    expect(plain.backdrop).toBeNull()
+    expect(plain.backdrop).toBe("earthrise")
     expect(plain.stickers).toBe(0)
-    expect(cardQuery(plain)).not.toContain("backdrop")
+    expect(cardQuery(plain)).toBe("")
+    const none = parseCardOptions(new URLSearchParams("backdrop=none"))
+    expect(none.backdrop).toBeNull()
+    expect(cardQuery(none)).toBe("?backdrop=none")
     const junk = parseCardOptions(new URLSearchParams("backdrop=../../etc&stickers=-3"))
-    expect(junk.backdrop).toBeNull()
+    expect(junk.backdrop).toBe("earthrise")
     expect(junk.stickers).toBe(0)
   })
 })

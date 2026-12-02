@@ -7,7 +7,7 @@ export type CardOptions = {
   theme: Theme
   /** "2026" or "12m". Left out of URLs when it matches the season's default. */
   period: Period
-  /** An ASCII landscape behind the card, or none (the default). */
+  /** An ASCII landscape behind the card; Earthrise by default so people see there are backdrops. Null is "none". */
   backdrop: BackdropName | null
   /** Seed for the stickers; 0 means no stickers (the default). */
   stickers: number
@@ -20,12 +20,14 @@ export function parseCardOptions(params: ParamSource): CardOptions {
     accent: parseHex(params.get("accent")) ?? DEFAULT_ACCENT,
     theme: params.get("theme") === "light" ? "light" : "dark",
     period: parsePeriod(params.get("period")),
-    backdrop: parseBackdrop(params.get("backdrop")),
+    backdrop: params.get("backdrop") === "none" ? null : (parseBackdrop(params.get("backdrop")) ?? DEFAULT_BACKDROP),
     stickers: parseSeed(params.get("stickers")),
   }
 }
 
 /** Query string for a card, leaving out defaults so shared URLs stay short. */
+export const DEFAULT_BACKDROP: BackdropName = "earthrise"
+
 const parseSeed = (value: string | null) => {
   const n = Number(value)
   return Number.isInteger(n) && n > 0 && n < 100000 ? n : 0
@@ -36,7 +38,7 @@ export function cardQuery({ accent, theme, period, backdrop, stickers }: CardOpt
   if (period !== defaultPeriod()) params.set("period", period)
   if (accent !== DEFAULT_ACCENT) params.set("accent", accent.slice(1))
   if (theme !== "dark") params.set("theme", theme)
-  if (backdrop) params.set("backdrop", backdrop)
+  if (backdrop !== DEFAULT_BACKDROP) params.set("backdrop", backdrop ?? "none")
   if (stickers) params.set("stickers", String(stickers))
   const query = params.toString()
   return query ? `?${query}` : ""
