@@ -2,7 +2,7 @@ import type { ReactElement } from "react"
 
 import { Card } from "@/lib/card/card"
 import { LanguageCard, StackCard, TimeOffCard, WeekCard } from "@/lib/card/insight-cards"
-import { ReceiptCard, ReceiptStory } from "@/lib/card/receipt-card"
+import { ReceiptCard, ReceiptPaper, ReceiptStory } from "@/lib/card/receipt-card"
 import { languageInsight, stackInsight, timeOffInsight, weekInsight } from "@/lib/contributions/insights"
 import { LANGUAGE_YEARS } from "@/lib/contributions/language-years"
 import type { ContributionYear } from "@/lib/contributions/types"
@@ -19,8 +19,8 @@ export type RenderOptions = {
   scale?: number
   /** Host shown on the receipt footer, e.g. the site's own domain. */
   site: string
-  /** "story" renders the tall 1080x1920 version (receipt only). */
-  format?: "card" | "story"
+  /** "story": the tall 1080x1920 version; "paper": the paper alone, transparent (receipt only). */
+  format?: "card" | "story" | "paper"
 }
 
 export function renderCard(
@@ -51,6 +51,8 @@ export function renderCard(
     case "receipt":
       return format === "story" ? (
         <ReceiptStory year={year} palette={palette} scale={scale} site={site} />
+      ) : format === "paper" ? (
+        <ReceiptPaper year={year} palette={palette} scale={scale} site={site} />
       ) : (
         <ReceiptCard year={year} palette={palette} scale={scale} site={site} />
       )

@@ -1,3 +1,5 @@
+import { encode } from "uqr"
+
 import { MARK_HEIGHT, MARK_WIDTH, markRects } from "@/components/brand/mark"
 import {
   languageInsight,
@@ -108,6 +110,32 @@ function Barcode({ year, k, width }: { year: ContributionYear; k: number; width:
         />
       ))}
     </div>
+  )
+}
+
+/**
+ * A real QR code to the person's page, so a shared screenshot or a printout scans back
+ * to the full set. Drawn as one path (a rect per module made Satori slow).
+ */
+function Qr({ value, size }: { value: string; size: number }) {
+  const { data } = encode(value, { ecc: "M", border: 0 })
+  let d = ""
+  data.forEach((row, y) => {
+    let x = 0
+    while (x < row.length) {
+      if (!row[x]) {
+        x++
+        continue
+      }
+      const start = x
+      while (x < row.length && row[x]) x++
+      d += `M${start} ${y}h${x - start}v1h${start - x}z`
+    }
+  })
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${data.length} ${data.length}`} style={{ display: "flex" }}>
+      <path d={d} fill={INK} />
+    </svg>
   )
 }
 
@@ -236,8 +264,15 @@ function Paper({ year, palette, rows, width, site, tornTop }: PaperProps) {
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 24 * k, gap: 8 * k }}>
           <Barcode year={year} k={k} width={inner} />
           <span style={{ ...text(12), color: FAINT, letterSpacing: 1 * k }}>{range}</span>
-          <span style={{ ...text(17), letterSpacing: 4 * k, marginTop: 10 * k }}>THANK YOU FOR SHIPPING</span>
-          <span style={{ ...text(13), color: FAINT }}>{`${site}/${year.profile.login}`.toUpperCase()}</span>
+        </div>
+        <Dashes k={k} />
+        <div style={{ display: "flex", alignItems: "center", gap: 22 * k }}>
+          <Qr value={`https://${site}/${year.profile.login}`} size={104 * k} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 * k }}>
+            <span style={{ ...text(17), letterSpacing: 3 * k }}>THANK YOU FOR SHIPPING</span>
+            <span style={{ ...text(13), color: FAINT, letterSpacing: 1 * k }}>SCAN FOR THE WHOLE YEAR</span>
+            <span style={{ ...text(13), color: FAINT }}>{`${site}/${year.profile.login}`.toUpperCase()}</span>
+          </div>
         </div>
       </div>
       <Teeth width={width} k={k} />
@@ -340,20 +375,36 @@ export function ReceiptStory({ year, palette, scale = 1, site }: ReceiptProps) {
         fontFamily: "Geist",
       }}
     >
-      <div style={{ display: "flex", width: u(STORY_WIDTH - 192), marginTop: u(130) }}>
-        <Title period={year.period} palette={palette} size={u(136)} />
+      <div style={{ display: "flex", width: u(STORY_WIDTH - 192), marginTop: u(104) }}>
+        <Title period={year.period} palette={palette} size={u(124)} />
       </div>
       <div
         style={{
           display: "flex",
-          marginTop: u(70),
+          marginTop: u(48),
           transform: "rotate(-1.5deg)",
           position: "relative",
         }}
       >
         <Lift u={u} palette={palette} />
-        <Paper year={year} palette={palette} rows={rows} width={u(760)} site={site} tornTop />
+        <Paper year={year} palette={palette} rows={rows} width={u(720)} site={site} tornTop />
       </div>
+    </div>
+  )
+}
+
+export const PAPER_WIDTH = 800
+export const PAPER_HEIGHT = 1400
+
+/**
+ * Just the paper on a transparent canvas, for placing on a page (the landing hero).
+ * Fixed canvas, paper anchored to the top; the space below it stays transparent.
+ */
+export function ReceiptPaper({ year, palette, scale = 1, site }: ReceiptProps) {
+  const u = (n: number) => n * scale
+  return (
+    <div style={{ width: u(PAPER_WIDTH), height: u(PAPER_HEIGHT), display: "flex", justifyContent: "center", paddingTop: u(20) }}>
+      <Paper year={year} palette={palette} rows={receiptRows(year)} width={u(760)} site={site} tornTop />
     </div>
   )
 }

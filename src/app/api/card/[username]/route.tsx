@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og"
 import { CARD_HEIGHT, CARD_WIDTH } from "@/lib/card/card"
 import { cardFonts } from "@/lib/card/fonts"
 import { parseCardOptions } from "@/lib/card/options"
-import { STORY_HEIGHT, STORY_WIDTH } from "@/lib/card/receipt-card"
+import { PAPER_HEIGHT, PAPER_WIDTH, STORY_HEIGHT, STORY_WIDTH } from "@/lib/card/receipt-card"
 import { hasStoryFormat } from "@/lib/card/kinds"
 import { parseCardKind, renderCard } from "@/lib/card/set"
 import { getContributionYear } from "@/lib/contributions/github"
@@ -25,11 +25,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   // Previews and link unfurls use 1x; the download is 2x for crisp text on retina screens.
   const scale = url.searchParams.get("download") ? 2 : 1
   const kind = parseCardKind(url.searchParams.get("card"))
-  const story = url.searchParams.get("format") === "story" && hasStoryFormat(kind)
+  const formatParam = url.searchParams.get("format")
+  const story = formatParam === "story" && hasStoryFormat(kind)
+  const paper = formatParam === "paper" && hasStoryFormat(kind)
   const element = renderCard(kind, result.year, buildPalette(accent, theme), {
     scale,
     site: url.host,
-    format: story ? "story" : "card",
+    format: story ? "story" : paper ? "paper" : "card",
   })
   // This year doesn't have enough in it for that card: say so rather than draw an empty one.
   if (!element) return new Response("Not enough activity for this card", { status: 404 })
@@ -40,8 +42,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   if (scale === 2) headers["Content-Disposition"] = `attachment; filename="receipts-${result.year.profile.login}${kind === "year" ? "" : `-${kind}`}${story ? "-story" : ""}.png"`
 
   return new ImageResponse(element, {
-    width: (story ? STORY_WIDTH : CARD_WIDTH) * scale,
-    height: (story ? STORY_HEIGHT : CARD_HEIGHT) * scale,
+    width: (story ? STORY_WIDTH : paper ? PAPER_WIDTH : CARD_WIDTH) * scale,
+    height: (story ? STORY_HEIGHT : paper ? PAPER_HEIGHT : CARD_HEIGHT) * scale,
     fonts: await cardFonts(),
     headers,
   })
