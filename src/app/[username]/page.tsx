@@ -85,11 +85,25 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
       cards={cards}
       initialCard={cards.includes(requested) ? requested : "year"}
       autoplayOnArrival={query.get("card") === null && query.get("period") === null}
-      years={[new Date().getUTCFullYear(), new Date().getUTCFullYear() - 1].map(String)}
+      years={yearsFor(result.year.years)}
       caption={suggestCaption(result.year, link)}
       isDemo={result.source === "fixture"}
     />
   )
+}
+
+/**
+ * Years to offer in the studio: every year GitHub has contributions for, newest first,
+ * always including this year and last (a new account still gets both). Only years the
+ * card route accepts (2008 on, nothing in the future).
+ */
+function yearsFor(years: number[] | undefined): string[] {
+  const now = new Date().getUTCFullYear()
+  const set = new Set([now, now - 1, ...(years ?? [])])
+  return [...set]
+    .filter((year) => year >= 2008 && year <= now)
+    .sort((a, b) => b - a)
+    .map(String)
 }
 
 function StudioSkeleton() {

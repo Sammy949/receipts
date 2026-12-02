@@ -22,6 +22,7 @@ const QUERY = /* GraphQL */ `
         totalPullRequestReviewContributions
         totalIssueContributions
         restrictedContributionsCount
+        contributionYears
         commitContributionsByRepository(maxRepositories: 100) {
           contributions {
             totalCount
@@ -58,6 +59,7 @@ type GraphQLResponse = {
         totalPullRequestContributions: number
         totalPullRequestReviewContributions: number
         totalIssueContributions: number
+        contributionYears: number[]
         restrictedContributionsCount: number
         commitContributionsByRepository: {
           contributions: { totalCount: number }
@@ -137,6 +139,7 @@ async function lookup(login: string, period: Period): Promise<LookupResult> {
     period,
     profile: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
     total: calendar.totalContributions,
+    years: collection.contributionYears,
     weeks: calendar.weeks.map((week) => ({
       days: week.contributionDays.map((day) => ({
         date: day.date,
