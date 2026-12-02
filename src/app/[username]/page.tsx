@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
 import { Suspense } from "react"
@@ -71,6 +72,9 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
 
   const cards = availableCards(result.year)
   const requested = parseCardKind(query.get("card"))
+  // The caption carries a link back to this page on whichever host served it.
+  const host = (await headers()).get("host") ?? "receipts01.vercel.app"
+  const link = `${host.startsWith("localhost") ? "http" : "https"}://${host}/${result.year.profile.login}`
 
   return (
     <CardStudio
@@ -82,7 +86,7 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
       initialCard={cards.includes(requested) ? requested : "year"}
       autoplayOnArrival={query.get("card") === null && query.get("period") === null}
       years={[new Date().getUTCFullYear(), new Date().getUTCFullYear() - 1].map(String)}
-      caption={suggestCaption(result.year)}
+      caption={suggestCaption(result.year, link)}
       isDemo={result.source === "fixture"}
     />
   )
