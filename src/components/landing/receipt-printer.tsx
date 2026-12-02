@@ -116,9 +116,6 @@ export function ReceiptPrinter() {
           </div>
         </div>
       </div>
-      <figcaption className="mt-1 text-sm text-muted-foreground">
-        A sample receipt for <span className="font-mono">@demo</span>.
-      </figcaption>
     </figure>
   )
 }
