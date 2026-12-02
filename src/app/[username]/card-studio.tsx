@@ -17,6 +17,7 @@ import {
   VolumeX,
 } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -30,6 +31,7 @@ import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
 import { createMusic, TRACK, type Music } from "@/lib/music"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
+import { normaliseUsername } from "@/lib/username"
 import { cn } from "@/lib/utils"
 
 type CardStudioProps = {
@@ -767,6 +769,7 @@ export function CardStudio({
           <p className="mt-2 text-xs text-muted-foreground">
             Right-click Download, or press and hold on a phone, for all {cards.length} cards at once.
           </p>
+          <SplitWith login={login} />
           <p className="mt-1 text-xs text-muted-foreground">
             Music: {TRACK.title} by{" "}
             <a href={TRACK.source} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
@@ -1010,5 +1013,51 @@ function Opener({
       </p>
       <p className="font-mono text-xs tracking-[0.25em] text-muted-foreground uppercase">contributions</p>
     </button>
+  )
+}
+
+/**
+ * "Split the bill": put this year next to a friend's on one receipt. Goes to
+ * /<this>/vs/<friend>, which checks the friend exists before showing anything.
+ */
+function SplitWith({ login }: { login: string }) {
+  const router = useRouter()
+  const [friend, setFriend] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <form
+      className="mt-4 flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const other = normaliseUsername(friend)
+        if (!other) return setError(friend.trim() ? "That isn't a valid GitHub username." : "Type a friend's username.")
+        if (other.toLowerCase() === login.toLowerCase()) return setError("Pick someone else to split with.")
+        router.push(`/${login}/vs/${other}`)
+      }}
+    >
+      <label htmlFor="split-with" className="text-sm text-muted-foreground">
+        Split the bill with
+      </label>
+      <div className="flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-background/60 pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30">
+        <span className="font-mono text-sm text-muted-foreground select-none">@</span>
+        <input
+          id="split-with"
+          value={friend}
+          onChange={(event) => {
+            setFriend(event.target.value)
+            setError(null)
+          }}
+          placeholder="username"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="h-full min-w-0 flex-1 bg-transparent px-1 font-mono text-sm outline-none placeholder:text-muted-foreground/60"
+        />
+      </div>
+      <Button type="submit" variant="outline" className="h-9 px-3">
+        Split
+      </Button>
+      {error ? <p role="alert" className="w-full text-xs text-destructive">{error}</p> : null}
+    </form>
   )
 }
