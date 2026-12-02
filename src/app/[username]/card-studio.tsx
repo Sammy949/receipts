@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, Copy, Download, Link2, Pause, Play } from "lucide-react"
+import { Check, Copy, Download, Link2, Pause, Play, Smartphone } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { track } from "@/lib/analytics"
 import { SeasonTitle } from "@/components/season-title"
-import { CARD_LABELS, withCard, type CardKind } from "@/lib/card/kinds"
+import { CARD_LABELS, hasStoryFormat, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
@@ -40,9 +40,6 @@ const SLIDE_MS = 5000
  * must never move it while someone is reaching for them.
  */
 type Autoplay = "playing" | "paused" | "off"
-/** 16:9 for posts and link previews, 9:16 for Stories and Reels. */
-type Shape = "card" | "story"
-const SHAPE_KEY = "receipts:shape"
 const THEME_ITEM =
   "h-9 px-4 text-muted-foreground data-[state=on]:bg-foreground data-[state=on]:text-background hover:data-[state=on]:bg-foreground/90 hover:data-[state=on]:text-background"
 
@@ -59,7 +56,6 @@ export function CardStudio({
   const [options, setOptions] = useState(initialOptions)
   const [active, setActive] = useState<CardKind>(initialCard)
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set())
-  const [shape, setShape] = useState<Shape>("card")
   const [copied, setCopied] = useState<"link" | "caption" | null>(null)
   const [autoplay, setAutoplay] = useState<Autoplay>("off")
   const [hovering, setHovering] = useState(false)
@@ -70,11 +66,9 @@ export function CardStudio({
 
   const query = cardQuery(options)
   const activeQuery = withCard(query, active)
-  // The shape is a viewing and download choice, not part of the link: shared links
-  // always unfurl as 16:9, which is what X, LinkedIn and Slack show.
-  const shaped = (url: string) => (shape === "story" ? `${url}${url.includes("?") ? "&" : "?"}format=story` : url)
-  const srcFor = (kind: CardKind) => shaped(`/api/card/${login}${withCard(query, kind)}`)
-  const downloadHref = shaped(`/api/card/${login}${activeQuery}${activeQuery ? "&" : "?"}download=1`)
+  const srcFor = (kind: CardKind) => `/api/card/${login}${withCard(query, kind)}`
+  const downloadHref = `/api/card/${login}${activeQuery}${activeQuery ? "&" : "?"}download=1`
+  const storyHref = `${downloadHref}&format=story`
   // Year choices: this year, last year, and the rolling view GitHub's profile shows.
   const periods = [...years, ROLLING]
   const periodHref = (period: string) => {
@@ -84,27 +78,6 @@ export function CardStudio({
   }
   const isPreset = ACCENT_PRESETS.some((preset) => preset.hex === options.accent)
   const markLoaded = (src: string | null) => src && setLoaded((current) => new Set(current).add(src))
-
-  // Remember the shape on this device: someone who posts Stories wants 9:16 every time.
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(SHAPE_KEY)
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading a saved preference after hydration
-      if (saved === "story" || saved === "card") setShape(saved)
-    } catch {
-      // Storage blocked: stay on 16:9.
-    }
-  }, [])
-
-  function changeShape(next: Shape) {
-    stopAutoplay()
-    setShape(next)
-    try {
-      window.localStorage.setItem(SHAPE_KEY, next)
-    } catch {
-      // Storage blocked: the choice lasts for this visit.
-    }
-  }
 
   // The address bar follows colour and background only. Browsing the set doesn't
   // rewrite it; "Copy link" and the download add the card being looked at.
@@ -305,24 +278,19 @@ export function CardStudio({
               aria-roledescription={cards.length > 1 ? "slide" : undefined}
               aria-label={cards.length > 1 ? `${index + 1} of ${cards.length}: ${CARD_LABELS[kind]}` : undefined}
               aria-busy={!loaded.has(src)}
-              className={cn("w-full shrink-0 snap-center", shape === "story" && "flex justify-center px-4 py-6")}
+              className="w-full shrink-0 snap-center"
             >
-              {/* A story slide is as tall as the screen allows, centred; a post fills the width. */}
-              <div className={cn("relative", shape === "story" ? "aspect-[9/16] h-[min(72vh,760px)]" : "aspect-video w-full")}>
+              <div className="relative aspect-video w-full">
                 {/* eslint-disable-next-line @next/next/no-img-element -- the card route already returns a sized PNG */}
                 <img
                   src={src}
-                  width={shape === "story" ? 1080 : 1600}
-                  height={shape === "story" ? 1920 : 900}
+                  width={1600}
+                  height={900}
                   alt={`${CARD_LABELS[kind]} card for @${login}`}
                   onLoad={(event) => markLoaded(event.currentTarget.getAttribute("src"))}
-                  className={cn(
-                    "h-full w-full transition-opacity duration-200",
-                    shape === "story" && "rounded-lg",
-                    !loaded.has(src) && "opacity-60",
-                  )}
+                  className={cn("h-full w-full transition-opacity duration-200", !loaded.has(src) && "opacity-60")}
                 />
-                {loaded.has(src) ? null : <CardSkeleton shape={shape} />}
+                {loaded.has(src) ? null : <CardSkeleton />}
               </div>
             </div>
           )
@@ -480,7 +448,7 @@ export function CardStudio({
             <div
               role="group"
               aria-labelledby="background-label"
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 pt-3"
             >
               <span id="background-label" className="text-sm text-muted-foreground">
                 Background
@@ -507,28 +475,6 @@ export function CardStudio({
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
-            <div role="group" aria-labelledby="shape-label" className="flex flex-wrap items-center justify-between gap-3 pt-3">
-              <span id="shape-label" className="text-sm text-muted-foreground">
-                Shape
-              </span>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                value={shape}
-                onValueChange={(next) => {
-                  if (next) changeShape(next as Shape)
-                }}
-                aria-label="Card shape"
-                spacing={0}
-              >
-                <ToggleGroupItem value="card" className={THEME_ITEM}>
-                  16:9 post
-                </ToggleGroupItem>
-                <ToggleGroupItem value="story" className={THEME_ITEM}>
-                  9:16 story
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
           </div>
         </section>
 
@@ -544,16 +490,31 @@ export function CardStudio({
             <Button asChild className="h-10 px-4 text-[15px]">
               <a
                 href={downloadHref}
-                download={`receipts-${login}${active === "year" ? "" : `-${active}`}${shape === "story" ? "-story" : ""}.png`}
+                download={`receipts-${login}${active === "year" ? "" : `-${active}`}.png`}
                 onClick={() => {
                   stopAutoplay()
-                  track("card-download", { demo: isDemo, card: active, format: shape })
+                  track("card-download", { demo: isDemo, card: active })
                 }}
               >
                 <Download />
                 Download PNG
               </a>
             </Button>
+            {hasStoryFormat(active) ? (
+              <Button asChild variant="outline" className="h-10 px-4 text-[15px]">
+                <a
+                  href={storyHref}
+                  download={`receipts-${login}-${active}-story.png`}
+                  onClick={() => {
+                    stopAutoplay()
+                    track("card-download", { demo: isDemo, card: active, format: "story" })
+                  }}
+                >
+                  <Smartphone />
+                  For Stories
+                </a>
+              </Button>
+            ) : null}
           </div>
           <div className="mt-5 flex items-center justify-between gap-4">
             <h3 id="caption-heading" className="text-sm text-muted-foreground">
@@ -626,14 +587,13 @@ function PillFill({ running, onDone }: { running: boolean; onDone: () => void })
  * footnote. It fades in after a beat so quick swaps don't flash, and holds still under
  * reduced motion.
  */
-function CardSkeleton({ shape }: { shape: Shape }) {
+function CardSkeleton() {
   const block = "rounded-md bg-muted-foreground/15"
   return (
     <div
       aria-hidden
       className={cn(
-        "absolute inset-0 flex animate-[skeleton-in_200ms_ease-out_250ms_both] flex-col bg-card motion-reduce:animate-none",
-        shape === "story" ? "gap-[4%] rounded-lg px-[7%] pt-[13%] pb-[13%]" : "gap-[6%] px-[6%] py-[6%]",
+        "absolute inset-0 flex animate-[skeleton-in_200ms_ease-out_250ms_both] flex-col gap-[6%] bg-card px-[6%] py-[6%] motion-reduce:animate-none",
       )}
     >
       <div className="flex items-center justify-between">
@@ -644,9 +604,9 @@ function CardSkeleton({ shape }: { shape: Shape }) {
         <div className={cn(block, "h-3 w-16")} />
       </div>
       <div className="flex flex-1 animate-pulse flex-col gap-[5%] motion-reduce:animate-none">
-        <div className={cn(block, shape === "story" ? "h-[12%] w-3/4" : "h-[24%] w-1/2")} />
+        <div className={cn(block, "h-[24%] w-1/2")} />
         <div className={cn(block, "h-3 w-2/5")} />
-        <div className={cn(block, "mt-auto", shape === "story" ? "h-[34%]" : "h-[32%]")} />
+        <div className={cn(block, "mt-auto h-[32%]")} />
         <div className={cn(block, "h-3 w-3/5")} />
       </div>
     </div>

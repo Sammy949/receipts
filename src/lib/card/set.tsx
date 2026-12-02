@@ -1,6 +1,6 @@
 import type { ReactElement } from "react"
 
-import { CARD_LAYOUT, Card, STORY_LAYOUT } from "@/lib/card/card"
+import { Card } from "@/lib/card/card"
 import { LanguageCard, StackCard, TimeOffCard, WeekCard } from "@/lib/card/insight-cards"
 import { ReceiptCard, ReceiptPaper, ReceiptStory } from "@/lib/card/receipt-card"
 import { languageInsight, stackInsight, timeOffInsight, weekInsight } from "@/lib/contributions/insights"
@@ -19,7 +19,7 @@ export type RenderOptions = {
   scale?: number
   /** Host shown on the receipt footer, e.g. the site's own domain. */
   site: string
-  /** "story": the 9:16 1080x1920 version (every card); "paper": the paper alone, transparent (receipt only). */
+  /** "story": the tall 1080x1920 version; "paper": the paper alone, transparent (receipt only). */
   format?: "card" | "story" | "paper"
 }
 
@@ -29,25 +29,24 @@ export function renderCard(
   palette: Palette,
   { scale = 1, site, format = "card" }: RenderOptions,
 ): ReactElement | null {
-  const layout = format === "story" ? STORY_LAYOUT : CARD_LAYOUT
   switch (kind) {
     case "year":
-      return <Card year={year} palette={palette} scale={scale} layout={layout} />
+      return <Card year={year} palette={palette} scale={scale} />
     case "language": {
       const insight = languageInsight(year)
-      return insight ? <LanguageCard year={year} palette={palette} scale={scale} layout={layout} insight={insight} /> : null
+      return insight ? <LanguageCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
     case "stack": {
       const insight = stackInsight(year, LANGUAGE_YEARS)
-      return insight ? <StackCard year={year} palette={palette} scale={scale} layout={layout} insight={insight} /> : null
+      return insight ? <StackCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
     case "week": {
       const insight = weekInsight(year.weeks)
-      return insight ? <WeekCard year={year} palette={palette} scale={scale} layout={layout} insight={insight} /> : null
+      return insight ? <WeekCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
     case "timeoff": {
       const insight = timeOffInsight(year.weeks)
-      return insight ? <TimeOffCard year={year} palette={palette} scale={scale} layout={layout} insight={insight} /> : null
+      return insight ? <TimeOffCard year={year} palette={palette} scale={scale} insight={insight} /> : null
     }
     case "receipt":
       return format === "story" ? (
