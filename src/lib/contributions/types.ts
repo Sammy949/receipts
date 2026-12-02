@@ -45,8 +45,8 @@ export type ContributionYear = {
   period: string
   profile: Profile
   total: number
-  /** Years this account has contributions in, newest first (from GitHub). */
-  years?: number[]
+  /** The year the GitHub account was created. */
+  joined?: number
   weeks: ContributionWeek[]
   work: WorkMix
 }

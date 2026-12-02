@@ -55,8 +55,8 @@ export function demoYear(today: Date = new Date(), period: Period = ROLLING): Co
     period,
     profile: { login: "demo", name: "Alex Morgan", avatarUrl: null },
     total,
-    // The sample account has been around since 2019.
-    years: Array.from({ length: today.getUTCFullYear() - 2018 }, (_, i) => today.getUTCFullYear() - i),
+    // The sample account was created in 2019.
+    joined: 2019,
     weeks,
     work: {
       publicCommits: Math.round(total * 0.62),

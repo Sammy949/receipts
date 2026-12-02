@@ -85,7 +85,7 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
       cards={cards}
       initialCard={cards.includes(requested) ? requested : "year"}
       autoplayOnArrival={query.get("card") === null && query.get("period") === null}
-      years={yearsFor(result.year.years)}
+      years={yearsSince(result.year.joined)}
       caption={suggestCaption(result.year, link)}
       isDemo={result.source === "fixture"}
     />
@@ -93,17 +93,14 @@ async function UserCard({ params, searchParams }: PageProps<"/[username]">) {
 }
 
 /**
- * Years to offer in the studio: every year GitHub has contributions for, newest first,
- * always including this year and last (a new account still gets both). Only years the
- * card route accepts (2008 on, nothing in the future).
+ * Years to offer in the studio: every year from the one the account was created in to
+ * this one, newest first, quiet years included. Never before 2008 (GitHub's first year,
+ * and the oldest the card route accepts); this year and last if the join year is unknown.
  */
-function yearsFor(years: number[] | undefined): string[] {
+function yearsSince(joined: number | undefined): string[] {
   const now = new Date().getUTCFullYear()
-  const set = new Set([now, now - 1, ...(years ?? [])])
-  return [...set]
-    .filter((year) => year >= 2008 && year <= now)
-    .sort((a, b) => b - a)
-    .map(String)
+  const first = Math.max(2008, Math.min(joined ?? now - 1, now))
+  return Array.from({ length: now - first + 1 }, (_, i) => String(now - i))
 }
 
 function StudioSkeleton() {
