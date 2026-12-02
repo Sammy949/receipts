@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, Copy, Download, Link2, Pause, Play, Smartphone } from "lucide-react"
+import { Check, Copy, Download, Link2, Pause, Play, Shuffle, Smartphone } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { track } from "@/lib/analytics"
 import { SeasonTitle } from "@/components/season-title"
+import { BACKDROP_LABELS, BACKDROP_NAMES, type BackdropName } from "@/lib/card/backdrop-names"
 import { CARD_LABELS, hasStoryFormat, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
@@ -40,6 +41,13 @@ const SLIDE_MS = 5000
  * must never move it while someone is reaching for them.
  */
 type Autoplay = "playing" | "paused" | "off"
+const NONE = "none"
+/** A new sticker arrangement, never the one already showing. */
+const newSeed = (current: number) => {
+  let seed = current
+  while (seed === current) seed = 1 + Math.floor(Math.random() * 99998)
+  return seed
+}
 const THEME_ITEM =
   "h-9 px-4 text-muted-foreground data-[state=on]:bg-foreground data-[state=on]:text-background hover:data-[state=on]:bg-foreground/90 hover:data-[state=on]:text-background"
 
@@ -448,7 +456,7 @@ export function CardStudio({
             <div
               role="group"
               aria-labelledby="background-label"
-              className="flex flex-wrap items-center justify-between gap-3 pt-3"
+              className="flex flex-wrap items-center justify-between gap-3 py-3"
             >
               <span id="background-label" className="text-sm text-muted-foreground">
                 Background
@@ -474,6 +482,66 @@ export function CardStudio({
                   Light
                 </ToggleGroupItem>
               </ToggleGroup>
+            </div>
+            <div role="group" aria-labelledby="backdrop-label" className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span id="backdrop-label" className="text-sm text-muted-foreground">
+                Backdrop
+              </span>
+              {/* ASCII landscapes behind the card, faint enough to keep the numbers first. */}
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={options.backdrop ?? NONE}
+                onValueChange={(value) => {
+                  if (value) updateOptions((current) => ({ ...current, backdrop: value === NONE ? null : (value as BackdropName) }))
+                }}
+                aria-label="Card backdrop"
+                spacing={0}
+                className="flex-wrap"
+              >
+                <ToggleGroupItem value={NONE} className={THEME_ITEM}>
+                  None
+                </ToggleGroupItem>
+                {BACKDROP_NAMES.map((name) => (
+                  <ToggleGroupItem key={name} value={name} className={THEME_ITEM}>
+                    {BACKDROP_LABELS[name]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+            <div role="group" aria-labelledby="stickers-label" className="flex flex-wrap items-center justify-between gap-3 pt-3">
+              <span id="stickers-label" className="text-sm text-muted-foreground">
+                Stickers
+              </span>
+              <div className="flex items-center gap-2">
+                {options.stickers ? (
+                  <Button
+                    variant="ghost"
+                    className="h-9 px-3 text-muted-foreground hover:text-foreground"
+                    onClick={() => updateOptions((current) => ({ ...current, stickers: newSeed(current.stickers) }))}
+                  >
+                    <Shuffle />
+                    Shuffle
+                  </Button>
+                ) : null}
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  value={options.stickers ? "on" : "off"}
+                  onValueChange={(value) => {
+                    if (value) updateOptions((current) => ({ ...current, stickers: value === "on" ? newSeed(0) : 0 }))
+                  }}
+                  aria-label="Stickers"
+                  spacing={0}
+                >
+                  <ToggleGroupItem value="off" className={THEME_ITEM}>
+                    Off
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="on" className={THEME_ITEM}>
+                    On
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
             </div>
           </div>
         </section>
