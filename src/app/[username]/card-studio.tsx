@@ -1,9 +1,23 @@
 "use client"
 
 import { zipSync } from "fflate"
-import { Check, Copy, Download, Link2, Loader2, Pause, Play, Shuffle, Smartphone, Volume2, VolumeX } from "lucide-react"
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Link2,
+  Loader2,
+  Pause,
+  Play,
+  Shuffle,
+  Smartphone,
+  Volume2,
+  VolumeX,
+} from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -71,7 +85,12 @@ export function CardStudio({
   const [hovering, setHovering] = useState(false)
   const [focused, setFocused] = useState(false)
   const [tabHidden, setTabHidden] = useState(false)
-  const [sound, setSound] = useState(false)
+  // Music is on by default; the speaker button mutes it.
+  const [sound, setSound] = useState(true)
+  // Browsers hold audio until the first tap, click or key press on the page.
+  const [audioLocked, setAudioLocked] = useState(true)
+  /** When the first gesture unlocked audio; a press on the speaker in that moment means "start". */
+  const unlockedAt = useRef(0)
   const [bundling, setBundling] = useState(false)
   const music = useRef<Music | null>(null)
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -87,7 +106,8 @@ export function CardStudio({
   const downloadHref = `/api/card/${login}${activeQuery}${activeQuery ? "&" : "?"}download=1`
   const storyHref = `${downloadHref}&format=story`
   // Year choices: this year, last year, and the rolling view GitHub's profile shows.
-  const periods = [...years, ROLLING]
+  // Calendar years only; the rolling view stays reachable for old links that use it.
+  const periods = options.period === ROLLING ? [...years, ROLLING] : years
   const periodHref = (period: string) => {
     const params = new URLSearchParams(cardQuery({ ...options, period }).slice(1))
     params.set("period", period)
@@ -129,16 +149,38 @@ export function CardStudio({
   // The music follows the slideshow: it plays while the cards move and fades out when
   // they stop, pause, or the tab is hidden.
   useEffect(() => {
+    const engine = createMusic()
+    music.current = engine
+    // The first gesture anywhere unlocks audio; until then the speaker shows it's waiting.
+    const unlock = () => {
+      unlockedAt.current = performance.now()
+      engine.unlock()
+      setAudioLocked(false)
+      window.removeEventListener("pointerdown", unlock, true)
+      window.removeEventListener("keydown", unlock, true)
+    }
+    window.addEventListener("pointerdown", unlock, true)
+    window.addEventListener("keydown", unlock, true)
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true)
+      window.removeEventListener("keydown", unlock, true)
+      engine.dispose()
+    }
+  }, [])
+  useEffect(() => {
     music.current?.setPlaying(sound && running)
-  }, [sound, running])
-  useEffect(() => () => music.current?.dispose(), [])
+  }, [sound, running, audioLocked])
 
-  /** Sound on is a tap, which is what browsers need before they'll play audio. */
+  /** Mute and unmute. Unmuting with the slideshow stopped starts it again: music needs motion. */
   function toggleSound() {
+    // The first tap on a waiting speaker means "start", not "mute". (State has already
+    // re-rendered by the click, so this checks the moment of unlock, not audioLocked.)
+    if (sound && performance.now() - unlockedAt.current < 350) {
+      if (autoplay !== "playing" && cards.length > 1) setAutoplay("playing")
+      return
+    }
     if (sound) return setSound(false)
-    music.current ??= createMusic()
     setSound(true)
-    // Turning sound on with the slideshow stopped starts it again: music needs motion.
     if (autoplay !== "playing" && cards.length > 1) setAutoplay("playing")
   }
 
@@ -450,12 +492,17 @@ export function CardStudio({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("size-9 hover:text-foreground", sound ? "text-foreground" : "text-muted-foreground")}
-              aria-label={sound ? "Turn music off" : "Turn music on"}
-              aria-pressed={sound}
+              className={cn("relative size-9 hover:text-foreground", sound ? "text-foreground" : "text-muted-foreground")}
+              aria-label={sound ? "Mute music" : "Unmute music"}
+              aria-pressed={!sound}
+              title={sound && audioLocked ? "Music starts when you tap or click anywhere" : undefined}
               onClick={toggleSound}
             >
               {sound ? <Volume2 /> : <VolumeX />}
+              {/* Sound is on but the browser is still holding it: a small pulse says so. */}
+              {sound && audioLocked ? (
+                <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 animate-pulse rounded-full bg-accent-brand motion-reduce:animate-none" />
+              ) : null}
             </Button>
           </div>
         </div>
@@ -463,7 +510,7 @@ export function CardStudio({
 
       {/* Below the cards: what you can change on the left, what you can take away on the right. */}
       <div className="mt-8 grid gap-4 lg:grid-cols-2" {...holdProps}>
-        <section aria-labelledby="customise-heading" className="rounded-xl border border-border bg-card p-5">
+        <section aria-labelledby="customise-heading" className="min-w-0 rounded-xl border border-border bg-card p-5">
           <h2 id="customise-heading" className="text-sm font-medium">
             Customise
           </h2>
@@ -532,27 +579,7 @@ export function CardStudio({
               <span id="year-label" className="text-sm text-muted-foreground">
                 Year
               </span>
-              {/* Links, not state: a different year has different cards, so the server
-                    works out the set again. */}
-              <div className="flex rounded-md border border-input">
-                {periods.map((period) => {
-                  const current = period === options.period
-                  return (
-                    <Link
-                      key={period}
-                      href={periodHref(period)}
-                      scroll={false}
-                      aria-current={current ? "page" : undefined}
-                      className={cn(
-                        "flex h-9 items-center px-4 text-sm text-muted-foreground first:rounded-l-md last:rounded-r-md hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                        current && "bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-                      )}
-                    >
-                      {period === ROLLING ? "12 months" : period}
-                    </Link>
-                  )
-                })}
-              </div>
+              <YearStrip periods={periods} current={options.period} hrefFor={periodHref} />
             </div>
             <div
               role="group"
@@ -648,7 +675,7 @@ export function CardStudio({
           </div>
         </section>
 
-        <section aria-labelledby="share-heading" className="flex flex-col rounded-xl border border-border bg-card p-5">
+        <section aria-labelledby="share-heading" className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-5">
           <h2 id="share-heading" className="text-sm font-medium">
             Share
           </h2>
@@ -789,6 +816,74 @@ function CardSkeleton() {
         <div className={cn(block, "mt-auto h-[32%]")} />
         <div className={cn(block, "h-3 w-3/5")} />
       </div>
+    </div>
+  )
+}
+
+/**
+ * Every year this account has contributions in, newest first, as a strip that scrolls
+ * sideways when there are more than fit, with arrows at whichever end has more. Links,
+ * not state: a different year has different cards, so the server works out the set again.
+ */
+function YearStrip({ periods, current, hrefFor }: { periods: string[]; current: string; hrefFor: (period: string) => string }) {
+  const strip = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState({ left: false, right: false })
+
+  const measure = useCallback(() => {
+    const el = strip.current
+    if (!el) return
+    setMore({ left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 })
+  }, [])
+
+  useEffect(() => {
+    const el = strip.current
+    if (!el) return
+    // Start with the selected year in view, then keep the arrows honest as it scrolls or resizes.
+    el.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [measure])
+
+  const nudge = (direction: -1 | 1) => strip.current?.scrollBy({ left: direction * 160, behavior: "smooth" })
+  const arrow = "flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+
+  return (
+    <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+      {more.left ? (
+        <button type="button" aria-label="Newer years" className={arrow} onClick={() => nudge(-1)}>
+          <ChevronLeft className="size-4" />
+        </button>
+      ) : null}
+      <div
+        ref={strip}
+        onScroll={measure}
+        className="flex min-w-0 snap-x gap-2 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {periods.map((period) => {
+          const selected = period === current
+          return (
+            <Link
+              key={period}
+              href={hrefFor(period)}
+              scroll={false}
+              aria-current={selected ? "page" : undefined}
+              className={cn(
+                "flex h-9 shrink-0 snap-start items-center rounded-md border border-input px-3.5 text-sm text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                selected && "border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background",
+              )}
+            >
+              {period === ROLLING ? "12 months" : period}
+            </Link>
+          )
+        })}
+      </div>
+      {more.right ? (
+        <button type="button" aria-label="Older years" className={arrow} onClick={() => nudge(1)}>
+          <ChevronRight className="size-4" />
+        </button>
+      ) : null}
     </div>
   )
 }
