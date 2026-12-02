@@ -18,7 +18,7 @@ export function SiteFooter() {
           <a href="https://samuelyahaya.com" target="_blank" rel="noreferrer" className={`opacity-90 hover:opacity-100 ${linkClass}`}>
             {/* The wordmark is black on transparent; invert it for the dark page. */}
             {/* eslint-disable-next-line @next/next/no-img-element -- a small static SVG */}
-            <img src="/samuel-yahaya.svg" alt="Samuel Urah Yahaya" width={1025} height={225} className="h-5 w-auto invert" />
+            <img src="/samuel-yahaya.svg" alt="Samuel Urah Yahaya" width={1025} height={225} className="h-4 w-auto invert" />
           </a>
         </p>
         <nav aria-label="Samuel's links" className="flex flex-wrap gap-x-4 gap-y-2">
