@@ -28,7 +28,7 @@ import { BACKDROP_LABELS, BACKDROP_NAMES, type BackdropName } from "@/lib/card/b
 import { CARD_LABELS, hasStoryFormat, withCard, type CardKind } from "@/lib/card/kinds"
 import { cardQuery, type CardOptions } from "@/lib/card/options"
 import { ROLLING } from "@/lib/contributions/period"
-import { createMusic, type Music } from "@/lib/music"
+import { createMusic, TRACK, type Music } from "@/lib/music"
 import { ACCENT_PRESETS, parseHex, type Theme } from "@/lib/palette"
 import { cn } from "@/lib/utils"
 
@@ -495,7 +495,11 @@ export function CardStudio({
               className={cn("relative size-9 hover:text-foreground", sound ? "text-foreground" : "text-muted-foreground")}
               aria-label={sound ? "Mute music" : "Unmute music"}
               aria-pressed={!sound}
-              title={sound && audioLocked ? "Music starts when you tap or click anywhere" : undefined}
+              title={
+                sound && audioLocked
+                  ? "Music starts when you tap or click anywhere"
+                  : `${TRACK.title} by ${TRACK.artist} (${TRACK.licence})`
+              }
               onClick={toggleSound}
             >
               {sound ? <Volume2 /> : <VolumeX />}
@@ -722,6 +726,13 @@ export function CardStudio({
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Right-click Download, or press and hold on a phone, for all {cards.length} cards at once.
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Music: {TRACK.title} by{" "}
+            <a href={TRACK.source} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+              {TRACK.artist}
+            </a>{" "}
+            ({TRACK.licence})
           </p>
           <div className="mt-5 flex items-center justify-between gap-4">
             <h3 id="caption-heading" className="text-sm text-muted-foreground">
