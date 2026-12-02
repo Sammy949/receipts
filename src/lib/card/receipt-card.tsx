@@ -3,10 +3,8 @@ import { encode } from "uqr"
 import { MARK_HEIGHT, MARK_WIDTH, markRects } from "@/components/brand/mark"
 import {
   languageInsight,
-  stackInsight,
   timeOffInsight,
 } from "@/lib/contributions/insights"
-import { LANGUAGE_YEARS } from "@/lib/contributions/language-years"
 import { isYear } from "@/lib/contributions/period"
 import { computeStats, flattenDays, formatDay, formatFullDate } from "@/lib/contributions/stats"
 import type { ContributionYear } from "@/lib/contributions/types"
@@ -36,7 +34,6 @@ const ROW_COLUMNS = (width: number, size: number) => Math.floor(width / (size * 
 export function receiptRows(year: ContributionYear): Row[] {
   const stats = computeStats(year.weeks)
   const language = languageInsight(year)
-  const stack = stackInsight(year, LANGUAGE_YEARS)
   const off = timeOffInsight(year.weeks)
   const { work } = year
   const rows: (Row | false)[] = [
@@ -50,19 +47,18 @@ export function receiptRows(year: ContributionYear): Row[] {
     work.privateCount > 0 && { label: "Private work", value: num(work.privateCount) },
     !!off && { label: "Days off GitHub", value: num(off.daysOff) },
     !!language && { label: "Top language", value: language.top.name },
-    !!stack && { label: "Stack born", value: String(stack.year) },
   ]
   return rows.filter((row): row is Row => !!row)
 }
 
 const seasonLabel = (period: string) => (isYear(period) ? period : "12 months")
 
-/** "Your (2026) Receipt", stacked, with the year in an accent pill. */
+/** "My (2026) Receipt", stacked, with the year in an accent pill: the image is the owner's, so it speaks as them. */
 function Title({ period, palette, size }: { period: string; palette: Palette; size: number }) {
   const line = { fontSize: size, fontWeight: 500, letterSpacing: -size * 0.04, lineHeight: 1 }
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: size * 0.12 }}>
-      <span style={line}>Your</span>
+      <span style={line}>My</span>
       <span
         style={{
           ...line,

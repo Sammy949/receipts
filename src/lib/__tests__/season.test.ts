@@ -139,7 +139,7 @@ describe("receiptRows", () => {
     const labels = rows.map((r) => r.label)
     expect(labels).toContain("Days active")
     expect(labels).toContain("Top language")
-    expect(labels).toContain("Stack born")
+    expect(labels).not.toContain("Stack born") // read as confusing on the receipt; the stack card keeps it
     expect(labels).not.toContain("Code reviews")
     expect(labels).not.toContain("Private work")
   })

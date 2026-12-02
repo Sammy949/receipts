@@ -4,12 +4,12 @@ export const CARD_KINDS = ["year", "language", "stack", "week", "timeoff", "rece
 export type CardKind = (typeof CARD_KINDS)[number]
 
 export const CARD_LABELS: Record<CardKind, string> = {
-  year: "Your year",
+  year: "Year",
   language: "Top language",
   stack: "Stack birth year",
-  week: "Your week",
+  week: "Week",
   timeoff: "Time off",
-  receipt: "Your receipt",
+  receipt: "Receipt",
 }
 
 export function parseCardKind(value: string | null): CardKind {
