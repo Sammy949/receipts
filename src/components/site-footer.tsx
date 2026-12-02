@@ -1,9 +1,6 @@
 const LINKS = [
   { label: "website", href: "https://samuelyahaya.com" },
   { label: "github", href: "https://github.com/Sammy949" },
-  { label: "linkedin", href: "https://www.linkedin.com/in/samuel-urah-yahaya/" },
-  { label: "x", href: "https://x.com/I_am_SamY01/" },
-  { label: "source", href: "https://github.com/Sammy949/receipts" },
 ]
 
 const linkClass =
