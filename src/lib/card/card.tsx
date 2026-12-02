@@ -48,7 +48,7 @@ export function Card({ year, palette, scale = 1 }: CardProps) {
         height: u(CARD_HEIGHT),
         display: "flex",
         position: "relative",
-        background: palette.bg,
+        background: palette.canvas ?? palette.bg,
         color: palette.fg,
         fontFamily: "Geist",
       }}

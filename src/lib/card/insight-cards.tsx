@@ -38,7 +38,7 @@ function Frame({ year, palette, u, children }: { year: ContributionYear; palette
         height: u(CARD_HEIGHT),
         display: "flex",
         position: "relative",
-        background: palette.bg,
+        background: palette.canvas ?? palette.bg,
         color: palette.fg,
         fontFamily: "Geist",
       }}

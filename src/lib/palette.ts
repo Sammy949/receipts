@@ -84,6 +84,11 @@ export type Palette = {
    * even at display sizes (3:1, the large-text threshold), e.g. the gold preset.
    */
   onAccent: string
+  /**
+   * What the card's own root paints. The page background normally; transparent when a
+   * backdrop is drawn underneath, so the scene shows through.
+   */
+  canvas?: string
 }
 
 /**

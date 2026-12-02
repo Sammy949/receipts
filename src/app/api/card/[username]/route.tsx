@@ -18,7 +18,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   if (!login) return new Response("Invalid GitHub username", { status: 400 })
 
   const url = new URL(request.url)
-  const { accent, theme, period } = parseCardOptions(url.searchParams)
+  const { accent, theme, period, backdrop, stickers } = parseCardOptions(url.searchParams)
   const result = await getContributionYear(login, period)
   if (!result.ok) return new Response(result.error, { status: STATUS[result.error] })
 
@@ -32,6 +32,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
     scale,
     site: url.host,
     format: story ? "story" : paper ? "paper" : "card",
+    backdrop,
+    stickers,
   })
   // This year doesn't have enough in it for that card: say so rather than draw an empty one.
   if (!element) return new Response("Not enough activity for this card", { status: 404 })

@@ -317,7 +317,7 @@ export function ReceiptCard({ year, palette, scale = 1, site }: ReceiptProps) {
         height: u(900),
         display: "flex",
         position: "relative",
-        background: palette.bg,
+        background: palette.canvas ?? palette.bg,
         color: palette.fg,
         fontFamily: "Geist",
       }}
@@ -366,7 +366,7 @@ export function ReceiptStory({ year, palette, scale = 1, site }: ReceiptProps) {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        background: palette.bg,
+        background: palette.canvas ?? palette.bg,
         color: palette.fg,
         fontFamily: "Geist",
       }}
