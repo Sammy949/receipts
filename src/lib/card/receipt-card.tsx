@@ -8,6 +8,7 @@ import {
 import { isYear } from "@/lib/contributions/period"
 import { computeStats, flattenDays, formatDay, formatFullDate } from "@/lib/contributions/stats"
 import type { ContributionYear } from "@/lib/contributions/types"
+import { EarnedSticker } from "@/lib/card/stickers"
 import { buildPalette, readableOn, type Palette } from "@/lib/palette"
 
 /*
@@ -354,37 +355,119 @@ export function ReceiptCard({ year, palette, scale = 1, site }: ReceiptProps) {
   )
 }
 
-/** 1080x1920 for Stories: title on top, the whole receipt below with both torn edges. */
+/**
+ * 1080x1920 for Stories, laid out the way story screens are read: a thin top bar (mark,
+ * edition), a mono eyebrow and a big headline, then the receipt as the one picture, with
+ * the person's avatar slapped on as a photo sticker and their earned sticker hanging off
+ * the edge, and quiet mono meta underneath. Everything sits between 250px and 1670px,
+ * clear of the Stories app's own bars.
+ */
 export function ReceiptStory({ year, palette, scale = 1, site }: ReceiptProps) {
   const u = (n: number) => n * scale
   const rows = receiptRows(year)
+  const season = isYear(year.period) ? year.period : "12 months"
+  const PAD = 80
+
   return (
     <div
       style={{
         width: u(STORY_WIDTH),
         height: u(STORY_HEIGHT),
         display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
+        position: "relative",
         background: palette.canvas ?? palette.bg,
         color: palette.fg,
         fontFamily: "Geist",
       }}
     >
-      {/* Kept between the Stories overlays: title from about 200px, the QR above 1670px. */}
-      <div style={{ display: "flex", width: u(STORY_WIDTH - 192), marginTop: u(250) }}>
-        <Title period={year.period} palette={palette} size={u(104)} />
+      {/* Top bar: the mark and name on the left, the edition on the right. */}
+      <div style={{ position: "absolute", left: u(PAD), right: u(PAD), top: u(250), display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: u(14) }}>
+          <svg width={u((30 * MARK_WIDTH) / MARK_HEIGHT)} height={u(30)} viewBox={`0 0 ${MARK_WIDTH} ${MARK_HEIGHT}`}>
+            {markRects(palette.accent).map(({ key, ...rect }) => (
+              <rect key={key} {...rect} />
+            ))}
+          </svg>
+          <span style={{ ...mono, fontSize: u(26), letterSpacing: u(3), color: palette.fg }}>RECEIPTS</span>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            height: u(46),
+            padding: `0 ${u(20)}px ${u(2)}px`,
+            borderRadius: u(23),
+            border: `${u(2)}px solid ${palette.fg}`,
+            ...mono,
+            fontSize: u(20),
+            letterSpacing: u(1.5),
+            color: palette.fg,
+          }}
+        >
+          {`${season} EDITION`.toUpperCase()}
+        </div>
       </div>
-      <div
-        style={{
-          display: "flex",
-          marginTop: u(40),
-          transform: "rotate(-1.5deg)",
-          position: "relative",
-        }}
-      >
+
+      {/* Eyebrow and headline. */}
+      <div style={{ position: "absolute", left: u(PAD), top: u(352), display: "flex", flexDirection: "column", gap: u(18) }}>
+        <span style={{ ...mono, fontSize: u(22), letterSpacing: u(3), color: palette.accent }}>GITHUB YEAR · ITEMISED</span>
+        <div style={{ display: "flex", alignItems: "center", gap: u(22) }}>
+          <span style={{ fontSize: u(104), fontWeight: 500, letterSpacing: u(-4), lineHeight: 1 }}>My</span>
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              height: u(110),
+              padding: `0 ${u(34)}px ${u(6)}px`,
+              borderRadius: u(104),
+              background: palette.accent,
+              color: palette.onAccent,
+              fontSize: isYear(year.period) ? u(104) : u(64),
+              fontWeight: 500,
+              letterSpacing: u(-4),
+            }}
+          >
+            {season}
+          </span>
+        </div>
+        <span style={{ fontSize: u(104), fontWeight: 500, letterSpacing: u(-4), lineHeight: 1 }}>receipt.</span>
+      </div>
+
+      {/* The receipt, the one picture on this screen. */}
+      <div style={{ position: "absolute", left: u(250), top: u(690), display: "flex", transform: "rotate(-2deg)" }}>
         <Lift u={u} palette={palette} />
-        <Paper year={year} palette={palette} rows={rows} width={u(620)} site={site} tornTop />
+        <Paper year={year} palette={palette} rows={rows} width={u(560)} site={site} tornTop />
+      </div>
+
+      {/* The avatar as a photo sticker, slapped on the receipt's corner. */}
+      {year.profile.avatarUrl ? (
+        <div
+          style={{
+            position: "absolute",
+            left: u(140),
+            top: u(640),
+            display: "flex",
+            padding: u(9),
+            borderRadius: u(30),
+            background: "#ffffff",
+            boxShadow: `0 ${u(4)}px 0 rgba(0,0,0,0.35), 0 ${u(14)}px ${u(18)}px rgba(0,0,0,0.3)`,
+            transform: "rotate(-8deg)",
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- Satori renders plain img only */}
+          <img src={year.profile.avatarUrl} width={u(150)} height={u(150)} style={{ borderRadius: u(22) }} alt="" />
+        </div>
+      ) : null}
+
+      {/* Their earned sticker, hanging off the right edge. */}
+      <div style={{ position: "absolute", left: u(850), top: u(1180), display: "flex", transform: "rotate(9deg)" }}>
+        <EarnedSticker kind="receipt" year={year} palette={palette} size={250} u={u} />
+      </div>
+
+      {/* Quiet meta at the foot of the safe zone. */}
+      <div style={{ position: "absolute", left: u(PAD), right: u(PAD), top: u(1634), display: "flex", justifyContent: "space-between", ...mono, fontSize: u(22), letterSpacing: u(1.5), color: palette.muted }}>
+        <span>{`@${year.profile.login}`.toUpperCase()}</span>
+        <span>{site.toUpperCase()}</span>
       </div>
     </div>
   )

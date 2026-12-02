@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
 
+import { inlineAvatar } from "@/lib/card/avatar"
 import { CARD_HEIGHT, CARD_WIDTH } from "@/lib/card/card"
 import { cardFonts } from "@/lib/card/fonts"
 import { parseCardOptions, stickerSeed } from "@/lib/card/options"
@@ -28,7 +29,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/card/[userna
   const formatParam = url.searchParams.get("format")
   const story = formatParam === "story" && hasStoryFormat(kind)
   const paper = formatParam === "paper" && hasStoryFormat(kind)
-  const element = renderCard(kind, result.year, buildPalette(accent, theme), {
+  const year = { ...result.year, profile: { ...result.year.profile, avatarUrl: await inlineAvatar(result.year.profile.avatarUrl) } }
+  const element = renderCard(kind, year, buildPalette(accent, theme), {
     scale,
     site: url.host,
     format: story ? "story" : paper ? "paper" : "card",

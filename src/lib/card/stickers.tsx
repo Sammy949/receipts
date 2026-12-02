@@ -659,3 +659,26 @@ export function Stickers({
     </>
   )
 }
+
+/**
+ * One earned sticker on its own, drawn at `size` on its longest side, for layouts that
+ * place a single sticker by hand (the Stories receipt). Null when the year hasn't earned
+ * one for that card.
+ */
+export function EarnedSticker({
+  kind,
+  year,
+  palette,
+  size,
+  u,
+}: {
+  kind: CardKind
+  year: ContributionYear
+  palette: Palette
+  size: number
+  u: (n: number) => number
+}) {
+  const sticker = earnedFor(kind, year) ?? (kind === "receipt" ? earnedFor("year", year) : null)
+  if (!sticker) return null
+  return sticker.draw(u(size / Math.max(sticker.w, sticker.h)), palette, { peel: false, bg: palette.bg })
+}
